@@ -376,6 +376,9 @@
       <button class="action-btn" onclick="focusPipe1000()">
         ⭕ Soi Vành Ống Đáy Trụ
       </button>
+      <button class="action-btn btn-accent" onclick="focusCasters()">
+        🛞 Soi 3 Bánh Xe Trắng
+      </button>
     </div>
   </div>
 
@@ -1791,6 +1794,170 @@
     ring1000WeldMesh.position.set(pipe1000RingR_center, pipe1000BotY, 0);
     machineGroup.add(ring1000WeldMesh);
 
+    // ===================================================================
+    // 10. BỘ 3 BÁNH XE TRẮNG CHÂN MÁY (D80mm) & BẢN MÃ ĐỆM 5mm CÓ 4 LỖ THAY THẾ
+    // Lấy từ /home/kvan185/KhanhVan/CAD/PhuKien/BanhXeTrang
+    // Bố trí 3 cụm chia đều 120 độ quanh chu vi đáy trụ Ø1000mm
+    // ===================================================================
+    const casters3Group = new THREE.Group();
+    casters3Group.name = "casters3Group";
+
+    // Bản mã thép đệm dày 5mm, kích thước 90x90mm, khoan 4 lỗ Ø10mm tâm 60x60mm
+    const plate5Size = 90 * PARAMS.scale; // 0.18 units (90mm)
+    const plate5T = 5 * PARAMS.scale;     // 0.010 units (5mm)
+    const halfP5 = plate5Size / 2;
+    const hole60Offset = 30 * PARAMS.scale; // 30mm (tâm 60x60mm)
+    const holeBoltR = 5 * PARAMS.scale;     // Ø10mm (bán kính 5mm)
+
+    const plate5Shape = new THREE.Shape();
+    plate5Shape.moveTo(-halfP5, -halfP5);
+    plate5Shape.lineTo(halfP5, -halfP5);
+    plate5Shape.lineTo(halfP5, halfP5);
+    plate5Shape.lineTo(-halfP5, halfP5);
+    plate5Shape.closePath();
+
+    [[-hole60Offset, -hole60Offset], [hole60Offset, -hole60Offset], [hole60Offset, hole60Offset], [-hole60Offset, hole60Offset]].forEach(([bx, bz]) => {
+      const bHole = new THREE.Path();
+      bHole.absarc(bx, bz, holeBoltR, 0, Math.PI * 2, true);
+      plate5Shape.holes.push(bHole);
+    });
+
+    const plate5Geo = new THREE.ExtrudeGeometry(plate5Shape, { depth: plate5T, bevelEnabled: false, curveSegments: 36 });
+    plate5Geo.rotateX(Math.PI / 2);
+    plate5Geo.center();
+
+    const plate5Mat = new THREE.MeshStandardMaterial({
+      color: 0x475569, // Thép tấm SS400 cơ khí sơn tĩnh điện
+      metalness: 0.85,
+      roughness: 0.30
+    });
+    const plate5EdgeMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 });
+    const plate5EdgeGeo = new THREE.EdgesGeometry(plate5Geo);
+
+    // Cao độ:
+    // Mép đáy dưới cùng của vành ống tròn trụ là: pipe1000BotY - pipeTubeR_out = -522.5 - 15 = -537.5mm (-1.075 units)
+    // Tấm sắt 5mm hàn ốp ngay dưới vành đáy:
+    const plate5Y = pipe1000BotY - pipeTubeR_out - (plate5T / 2); // -1.080 units (-540mm)
+    const casterMountY = plate5Y - (plate5T / 2);                 // -1.085 units (-542.5mm)
+
+    // Bán kính tâm bắt 3 bánh xe: R = 500mm (ngay dưới tâm thành trụ Ø1000mm)
+    const casterRadius = cyl1000R_out; // 1.0 units (500mm)
+    const casterAngles = [Math.PI / 6, (5 * Math.PI) / 6, (9 * Math.PI) / 6]; // 30°, 150°, 270° chia đều 120°
+
+    // Bu-lông M10 bắt liên kết đế bánh xe với tấm đệm 5mm
+    const boltCasterGeo = new THREE.CylinderGeometry(0.008, 0.008, plate5T + (4 * PARAMS.scale) + 0.025, 16);
+    const nutCasterGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.012, 6);
+    const boltCasterMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.15 });
+
+    // Parser OBJ nội bộ tốc độ cao:
+    function parseCustomOBJ(text, scale) {
+      const positions = [];
+      const vertices = [];
+      const lines = text.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line || line.charCodeAt(0) === 35) continue; // #
+        if (line.charCodeAt(0) === 118 && line.charCodeAt(1) === 32) { // 'v '
+          const parts = line.split(/\s+/);
+          // OBJ: x, y, z -> ThreeJS: x = x * scale, y = z * scale, z = -y * scale
+          const ox = parseFloat(parts[1]) * scale;
+          const oy = parseFloat(parts[2]) * scale;
+          const oz = parseFloat(parts[3]) * scale;
+          positions.push([ox, oz, -oy]);
+        } else if (line.charCodeAt(0) === 102 && line.charCodeAt(1) === 32) { // 'f '
+          const parts = line.split(/\s+/);
+          const i1 = parseInt(parts[1].split('/')[0]) - 1;
+          const i2 = parseInt(parts[2].split('/')[0]) - 1;
+          const i3 = parseInt(parts[3].split('/')[0]) - 1;
+          const p1 = positions[i1], p2 = positions[i2], p3 = positions[i3];
+          if (p1 && p2 && p3) {
+            vertices.push(p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2]);
+          }
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // Tạo 3 cụm tấm đệm 5mm và bu-lông
+    const wheelAnchorGroups = [];
+    casterAngles.forEach((ang) => {
+      const posX = Math.cos(ang) * casterRadius;
+      const posZ = Math.sin(ang) * casterRadius;
+
+      // 1. Bản mã đệm 5mm
+      const plateMesh = new THREE.Mesh(plate5Geo, plate5Mat);
+      plateMesh.position.set(posX, plate5Y, posZ);
+      plateMesh.rotation.y = -ang + Math.PI / 2;
+      casters3Group.add(plateMesh);
+
+      const plateEdges = new THREE.LineSegments(plate5EdgeGeo, plate5EdgeMat);
+      plateEdges.position.copy(plateMesh.position);
+      plateEdges.rotation.copy(plateMesh.rotation);
+      casters3Group.add(plateEdges);
+
+      // Đường hàn TIG cố định bản mã 5mm vào vành đáy trụ
+      const padWeldGeo = new THREE.CylinderGeometry(0.002, 0.002, plate5Size * 0.9, 12);
+      const padWeldMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.90, roughness: 0.35 });
+      const padWeldMesh = new THREE.Mesh(padWeldGeo, padWeldMat);
+      padWeldMesh.rotation.z = Math.PI / 2;
+      padWeldMesh.position.set(posX, plate5Y + (plate5T / 2), posZ);
+      padWeldMesh.rotation.y = -ang;
+      casters3Group.add(padWeldMesh);
+
+      // 4 Bu-lông M10 bắt qua 4 lỗ
+      [[-hole60Offset, -hole60Offset], [hole60Offset, -hole60Offset], [hole60Offset, hole60Offset], [-hole60Offset, hole60Offset]].forEach(([bx, bz]) => {
+        const boltGroup = new THREE.Group();
+        boltGroup.position.set(posX, plate5Y, posZ);
+        boltGroup.rotation.y = -ang + Math.PI / 2;
+
+        const bolt = new THREE.Mesh(boltCasterGeo, boltCasterMat);
+        bolt.position.set(bx, 0.002, bz);
+        boltGroup.add(bolt);
+
+        const nut = new THREE.Mesh(nutCasterGeo, boltCasterMat);
+        nut.position.set(bx, (plate5T / 2) + 0.008, bz);
+        boltGroup.add(nut);
+
+        casters3Group.add(boltGroup);
+      });
+
+      // Group chứa mô hình bánh xe trắng
+      const wheelMount = new THREE.Group();
+      wheelMount.position.set(posX, casterMountY, posZ);
+      wheelMount.rotation.y = -ang - Math.PI / 2;
+      casters3Group.add(wheelMount);
+      wheelAnchorGroups.push(wheelMount);
+    });
+
+    // Tải và hiển thị mô hình Bánh Xe Trắng (Caster Wheel D80mm) từ /models/Cum_Banh_Xe_assembly.obj
+    fetch('/models/Cum_Banh_Xe_assembly.obj')
+      .then(res => res.text())
+      .then(objText => {
+        const wheelGeo = parseCustomOBJ(objText, PARAMS.scale);
+        const wheelMat = new THREE.MeshStandardMaterial({
+          color: 0xf1f5f9, // Nhựa Nylon trắng đục nguyên sinh
+          metalness: 0.15,
+          roughness: 0.35,
+          side: THREE.DoubleSide
+        });
+        const wheelEdgeMat = new THREE.LineBasicMaterial({ color: 0x94a3b8, linewidth: 1 });
+        const wheelEdgeGeo = new THREE.EdgesGeometry(wheelGeo, 30);
+
+        wheelAnchorGroups.forEach(mountGroup => {
+          const wMesh = new THREE.Mesh(wheelGeo, wheelMat);
+          mountGroup.add(wMesh);
+
+          const wEdge = new THREE.LineSegments(wheelEdgeGeo, wheelEdgeMat);
+          mountGroup.add(wEdge);
+        });
+      })
+      .catch(err => console.warn('Không tải được file OBJ bánh xe:', err));
+
+    machineGroup.add(casters3Group);
+
     scene.add(machineGroup);
 
     // ==========================================
@@ -2864,6 +3031,22 @@
       const badgeSpec = document.getElementById("badge-spec");
       if (badgeTitle) badgeTitle.innerText = "Vành Ống Inox Tròn Ø30mm x 1.2mm Ôm Đáy Trụ Ø100cm";
       if (badgeSpec) badgeSpec.innerText = "Đường kính trong Ø1000mm cách trụ 0.1mm | Đặt tại mép đáy dưới cùng Y=-522.5mm | Hàn TIG giáp mí 0.1mm | Cắt 3236.4mm từ cây ống 6m";
+    };
+
+    // --- 9G. SOI BỘ 3 BÁNH XE TRẮNG CHÂN MÁY (D80mm) & TẤM ĐỆM 5mm ---
+    window.focusCasters = function() {
+      switchMainTab("machine");
+      camera.up.set(0, 1, 0);
+      controls.enableRotate = true;
+      const casterFocusY = pipe1000BotY - pipeTubeR_out - plate5T - (105 * PARAMS.scale / 2); // ~-600mm
+      controls.target.set(0, casterFocusY, 0);
+      camera.position.set(1.5, casterFocusY + 0.35, 1.5);
+      controls.update();
+
+      const badgeTitle = document.getElementById("badge-title");
+      const badgeSpec = document.getElementById("badge-spec");
+      if (badgeTitle) badgeTitle.innerText = "Bộ 3 Bánh Xe Trắng (D80mm) & Bản Mã Đệm 5mm";
+      if (badgeSpec) badgeSpec.innerText = "3 Cụm chia đều 120° dưới đáy trụ Ø1000mm | Tấm sắt 90x90x5mm khoan 4 lỗ bu-lông M10 tháo lắp thay thế | Càng thép dập + Bánh Nylon trắng";
     };
 
     // --- 10. RENDER LOOP ---
