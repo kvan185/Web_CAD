@@ -1844,9 +1844,9 @@
     const casterRadius = cyl1000R_out; // 1.0 units (500mm)
     const casterAngles = [Math.PI / 6, (5 * Math.PI) / 6, (9 * Math.PI) / 6]; // 30°, 150°, 270° chia đều 120°
 
-    // Bu-lông M10 bắt liên kết đế bánh xe với tấm đệm 5mm
-    const boltCasterGeo = new THREE.CylinderGeometry(0.008, 0.008, plate5T + (4 * PARAMS.scale) + 0.025, 16);
-    const nutCasterGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.012, 6);
+    // Bu-lông M10 taro trực tiếp vào tấm sắt 5mm (bắt từ dưới đế bánh xe lên, không thò ren hay con tán lên mặt trên)
+    const casterBoltHeadGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.012, 6); // Đầu lục giác M10
+    const casterBoltShaftGeo = new THREE.CylinderGeometry(0.008, 0.008, (4 + 4.5) * PARAMS.scale, 16); // Thân ren ngậm kín trong đế 4mm & lỗ taro 5mm
     const boltCasterMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.15 });
 
     // Parser OBJ nội bộ tốc độ cao:
@@ -1907,19 +1907,21 @@
       padWeldMesh.rotation.y = -ang;
       casters3Group.add(padWeldMesh);
 
-      // 4 Bu-lông M10 bắt qua 4 lỗ
+      // 4 Bu-lông M10 bắt từ dưới đế bánh xe vặn vào 4 lỗ taro ren của tấm sắt 5mm (mặt trên hoàn toàn phẳng nhẵn, không có tán hay ren thừa)
       [[-hole60Offset, -hole60Offset], [hole60Offset, -hole60Offset], [hole60Offset, hole60Offset], [-hole60Offset, hole60Offset]].forEach(([bx, bz]) => {
         const boltGroup = new THREE.Group();
         boltGroup.position.set(posX, plate5Y, posZ);
         boltGroup.rotation.y = -ang + Math.PI / 2;
 
-        const bolt = new THREE.Mesh(boltCasterGeo, boltCasterMat);
-        bolt.position.set(bx, 0.002, bz);
-        boltGroup.add(bolt);
+        // Đầu bu-lông lục giác M10 áp chặt mặt dưới đế bánh xe
+        const headMesh = new THREE.Mesh(casterBoltHeadGeo, boltCasterMat);
+        headMesh.position.set(bx, -(plate5T / 2) - (4 * PARAMS.scale) - 0.006, bz);
+        boltGroup.add(headMesh);
 
-        const nut = new THREE.Mesh(nutCasterGeo, boltCasterMat);
-        nut.position.set(bx, (plate5T / 2) + 0.008, bz);
-        boltGroup.add(nut);
+        // Thân ren ngậm kín bên trong đế 4mm và ăn sâu vào lỗ taro của tấm sắt 5mm (không xuyên thủng lên mặt trên)
+        const shaftMesh = new THREE.Mesh(casterBoltShaftGeo, boltCasterMat);
+        shaftMesh.position.set(bx, -(plate5T / 2) - (4 * PARAMS.scale) + ((4 + 4.5) * PARAMS.scale / 2), bz);
+        boltGroup.add(shaftMesh);
 
         casters3Group.add(boltGroup);
       });
@@ -3046,7 +3048,7 @@
       const badgeTitle = document.getElementById("badge-title");
       const badgeSpec = document.getElementById("badge-spec");
       if (badgeTitle) badgeTitle.innerText = "Bộ 3 Bánh Xe Trắng (D80mm) & Bản Mã Đệm 5mm";
-      if (badgeSpec) badgeSpec.innerText = "3 Cụm chia đều 120° dưới đáy trụ Ø1000mm | Tấm sắt 90x90x5mm khoan 4 lỗ bu-lông M10 tháo lắp thay thế | Càng thép dập + Bánh Nylon trắng";
+      if (badgeSpec) badgeSpec.innerText = "3 Cụm chia đều 120° dưới đáy trụ Ø1000mm | Tấm sắt 90x90x5mm taro 4 lỗ ren M10 (bắt bu-lông từ dưới lên, mặt trên phẳng nhẵn không có tán) | Càng thép dập + Bánh Nylon trắng";
     };
 
     // --- 10. RENDER LOOP ---
