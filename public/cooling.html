@@ -373,6 +373,9 @@
       <button class="action-btn" onclick="focusCylinder1000()">
         🌪️ Soi Trụ Gió Ø1000x210mm
       </button>
+      <button class="action-btn" onclick="focusPipe1000()">
+        ⭕ Soi Vành Ống Đáy Trụ
+      </button>
     </div>
   </div>
 
@@ -1743,6 +1746,51 @@
     cyl1000EdgeMesh.position.copy(cyl1000Mesh.position);
     machineGroup.add(cyl1000EdgeMesh);
 
+    // ===================================================================
+    // 9. VÀNH ỐNG INOX TRÒN Ø30mm (DÀY 1.2mm RỖNG RUỘT) UỐN TRÒN ÔM ĐÁY TRỤ Ø1000mm
+    // Đường kính trong: Ø1000mm | Cách mặt ngoài trụ đúng 0.1mm khe hở kỹ thuật
+    // Đặt tại mép đáy dưới cùng của hình trụ 21cm (Y = -522.5mm) để bụng ống chạm vào mép
+    // ===================================================================
+    const pipe1000RingGap = PARAMS.jointGap * PARAMS.scale; // 0.1mm = 0.0002 units
+    const pipe1000RingR_in = cyl1000R_out + pipe1000RingGap; // 1.0002 units (Bán kính trong cách trụ 0.1mm)
+    const pipe1000RingR_center = pipe1000RingR_in + pipeTubeR_out; // 515.1mm = 1.0302 units (Tâm tiết diện ống)
+    const pipe1000RingGapAngle = (PARAMS.jointGap / (pipe1000RingR_center / PARAMS.scale));
+
+    const pipe1000BotY = -H / 2 - cyl1000H; // Y = -312.5 - 210 = -522.5mm (-1.045 units)
+
+    // Vỏ ngoài vành ống tròn Ø30mm
+    const torus1000OuterGeo = new THREE.TorusGeometry(
+      pipe1000RingR_center,
+      pipeTubeR_out,
+      32,
+      180,
+      Math.PI * 2 - pipe1000RingGapAngle
+    );
+    const torus1000OuterMesh = new THREE.Mesh(torus1000OuterGeo, pipeTorusMat);
+    torus1000OuterMesh.rotation.x = Math.PI / 2;
+    torus1000OuterMesh.position.y = pipe1000BotY;
+    machineGroup.add(torus1000OuterMesh);
+
+    // Lòng trong rỗng ruột (dày 1.2mm)
+    const torus1000InnerGeo = new THREE.TorusGeometry(
+      pipe1000RingR_center,
+      pipeTubeR_in,
+      32,
+      180,
+      Math.PI * 2 - pipe1000RingGapAngle
+    );
+    const torus1000InnerMesh = new THREE.Mesh(torus1000InnerGeo, pipeTorusMat);
+    torus1000InnerMesh.rotation.x = Math.PI / 2;
+    torus1000InnerMesh.position.y = pipe1000BotY;
+    machineGroup.add(torus1000InnerMesh);
+
+    // Mối hàn TIG giáp mí 0.1mm
+    const ring1000WeldGeo = new THREE.CylinderGeometry(pipeTubeR_out * 1.03, pipeTubeR_out * 1.03, pipeRingGap * 2.5, 16);
+    const ring1000WeldMesh = new THREE.Mesh(ring1000WeldGeo, ringWeldMat);
+    ring1000WeldMesh.rotation.x = Math.PI / 2;
+    ring1000WeldMesh.position.set(pipe1000RingR_center, pipe1000BotY, 0);
+    machineGroup.add(ring1000WeldMesh);
+
     scene.add(machineGroup);
 
     // ==========================================
@@ -2561,6 +2609,26 @@
     ]);
     detailPipeGroup.add(new THREE.Line(rulerGeo, markerPipeMat));
 
+    // Vết cắt thực tế cho vành uốn Ø100cm (Chu vi cắt: pi x 1030.2mm = 3236.4mm)
+    const pipe1000CutL = (Math.PI * 1030.2) * PARAMS.scale; // 6.4728 units (3236.4mm = 3.236m)
+    const zPipeCut = (-pipeL / 2) + pipe1000CutL; // Điểm cắt trên cây 6m
+
+    // Vòng cắt laser đỏ quanh thân ống tại điểm 3.236m
+    const cutPipeRingPts = [];
+    for (let i = 0; i <= 64; i++) {
+      const theta = (i / 64) * Math.PI * 2;
+      cutPipeRingPts.push(new THREE.Vector3(Math.cos(theta) * (pipeR_out + 0.003), Math.sin(theta) * (pipeR_out + 0.003) + pipeR_out + 0.02, zPipeCut));
+    }
+    const pipeCutMat = new THREE.LineBasicMaterial({ color: 0xef4444, linewidth: 3 });
+    detailPipeGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(cutPipeRingPts), pipeCutMat));
+
+    // Vạch chỉ báo vết cắt sang thước đo
+    const cutTickGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(pipeR_out + 0.001, pipeR_out + 0.02, zPipeCut),
+      new THREE.Vector3(pipeR_out + 0.12, pipeR_out + 0.02, zPipeCut)
+    ]);
+    detailPipeGroup.add(new THREE.Line(cutTickGeo, pipeCutMat));
+
     detailPipeGroup.visible = true;
 
     // ==========================================
@@ -2780,6 +2848,22 @@
       const badgeSpec = document.getElementById("badge-spec");
       if (badgeTitle) badgeTitle.innerText = "Hình Trụ Inox Ø1000mm x Cao 210mm x 1.2mm Dưới Đáy";
       if (badgeSpec) badgeSpec.innerText = "Mép trên tiếp giáp mặt dưới tấm đáy Y=-312.5mm, chúc xuống Y=-522.5mm | Uốn từ phôi 3141.6x210mm | Hàn TIG giáp mí 0.1mm";
+    };
+
+    // --- 9F. SOI VÀNH ỐNG INOX TRÒN Ø30mm ÔM ĐÁY TRỤ Ø100cm ---
+    window.focusPipe1000 = function() {
+      switchMainTab("machine");
+      camera.up.set(0, 1, 0);
+      controls.enableRotate = true;
+      const pipe1000Y = -H / 2 - (210 * PARAMS.scale); // Y = -522.5mm
+      controls.target.set(0, pipe1000Y, 0);
+      camera.position.set(1.4, pipe1000Y - 0.25, 1.4);
+      controls.update();
+
+      const badgeTitle = document.getElementById("badge-title");
+      const badgeSpec = document.getElementById("badge-spec");
+      if (badgeTitle) badgeTitle.innerText = "Vành Ống Inox Tròn Ø30mm x 1.2mm Ôm Đáy Trụ Ø100cm";
+      if (badgeSpec) badgeSpec.innerText = "Đường kính trong Ø1000mm cách trụ 0.1mm | Đặt tại mép đáy dưới cùng Y=-522.5mm | Hàn TIG giáp mí 0.1mm | Cắt 3236.4mm từ cây ống 6m";
     };
 
     // --- 10. RENDER LOOP ---
