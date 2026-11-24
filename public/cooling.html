@@ -356,8 +356,8 @@
       </button>
     </div>
 
-    <!-- NÚT ĐIỀU KHIỂN CỤM MÁY (MOTOR & PHỄU THÁP) -->
-    <div id="machine-nav" style="display: flex; gap: 6px;">
+    <!-- NÚT ĐIỀU KHIỂN CỤM MÁY (MOTOR, PHỄU THÁP & ĐÁY BỒN) -->
+    <div id="machine-nav" style="display: flex; gap: 6px; flex-wrap: wrap;">
       <button class="action-btn" id="btn-toggle-funnel" onclick="toggleFunnelTransparency()">
         👁️ Nhìn Xuyên Phễu Tháp
       </button>
@@ -366,6 +366,9 @@
       </button>
       <button class="action-btn" onclick="focusFunnelTower()">
         📐 Soi Phễu Tháp 24-48-30cm
+      </button>
+      <button class="action-btn" onclick="focusBottomPlate()">
+        ⭕ Soi Đáy Ø150cm (Lỗ Vuông 45cm)
       </button>
     </div>
   </div>
@@ -1599,6 +1602,97 @@
 
     machineGroup.add(funnelGroup);
 
+    // ===================================================================
+    // 7. TẤM ĐÁY INOX TRÒN Ø1500mm x 1.2mm TẠI MÉP ĐÁY BỒN (Y = -H/2)
+    // VỪA CHẠM THÀNH MÁY, KHOÉT LỖ VUÔNG 45x45cm Ở GIỮA
+    // Ghép từ 2 miếng cắt từ khổ tôn 125.5cm:
+    // - Miếng 1 (To): Rộng tối đa 125.5cm (1255mm) chứa lỗ vuông 45cm
+    // - Miếng 2 (Bù): Rộng 24.5cm (245mm)
+    // - Khe hở hàn giáp mí TIG: 0.1mm quy chuẩn
+    // ===================================================================
+    const bottomGroup = new THREE.Group();
+    bottomGroup.name = "bottomPlateGroup";
+
+    const R_bot = Rin; // 749mm (vừa lọt lòng chạm khít thành vỏ bồn)
+    const T_bot = 1.2 * PARAMS.scale; // 1.2mm inox = 0.0024 units
+    const holeSquareW = 450 * PARAMS.scale; // 450mm = 0.90 units (45cm)
+    const halfHoleSq = holeSquareW / 2; // 225mm = 0.45 units
+
+    // Bề rộng khổ tôn cuộn: 1255mm (2.51 units)
+    // Tấm lớn bắt đầu từ mép trái X = -R_bot (-1.498), rộng 1255mm:
+    const X_botSeam1 = -R_bot + (1255 * PARAMS.scale); // 1.012 units (~506mm)
+    const botSeamGap = PARAMS.jointGap * PARAMS.scale; // 0.1mm = 0.0002 units
+    const X_botSeam2 = X_botSeam1 + botSeamGap;        // 1.0122 units
+
+    // Dây cung đường hàn giáp mí: z_botSeam = sqrt(R^2 - X^2)
+    const z_botSeam = Math.sqrt(Math.max(0, R_bot * R_bot - X_botSeam1 * X_botSeam1));
+    const theta_botSeam = Math.atan2(z_botSeam, X_botSeam1);
+
+    // MIẾNG 1 (MIẾNG LỚN 125.5cm - CÓ LỖ KHOÉT VUÔNG 45cm)
+    const shapeBot1 = new THREE.Shape();
+    shapeBot1.absarc(0, 0, R_bot, theta_botSeam, Math.PI * 2 - theta_botSeam, false);
+    shapeBot1.lineTo(X_botSeam1, -z_botSeam);
+    shapeBot1.lineTo(X_botSeam1, z_botSeam);
+    shapeBot1.closePath();
+
+    // Lỗ khoét vuông 45cm tâm tại (0, 0)
+    const hole45Path = new THREE.Path();
+    hole45Path.moveTo(-halfHoleSq, -halfHoleSq);
+    hole45Path.lineTo(halfHoleSq, -halfHoleSq);
+    hole45Path.lineTo(halfHoleSq, halfHoleSq);
+    hole45Path.lineTo(-halfHoleSq, halfHoleSq);
+    hole45Path.closePath();
+    shapeBot1.holes.push(hole45Path);
+
+    const geoBot1 = new THREE.ExtrudeGeometry(shapeBot1, { depth: T_bot, bevelEnabled: false, curveSegments: 180 });
+    const botMat = new THREE.MeshStandardMaterial({
+      color: 0xd8e0e8,
+      metalness: 0.94,
+      roughness: 0.18,
+      side: THREE.DoubleSide
+    });
+
+    const meshBot1 = new THREE.Mesh(geoBot1, botMat);
+    meshBot1.rotation.x = Math.PI / 2;
+    meshBot1.position.set(0, -H / 2 + T_bot, 0);
+    bottomGroup.add(meshBot1);
+
+    // MIẾNG 2 (MIẾNG BÙ 24.5cm)
+    const shapeBot2 = new THREE.Shape();
+    shapeBot2.absarc(0, 0, R_bot, -theta_botSeam, theta_botSeam, false);
+    shapeBot2.lineTo(X_botSeam2, z_botSeam);
+    shapeBot2.lineTo(X_botSeam2, -z_botSeam);
+    shapeBot2.closePath();
+
+    const geoBot2 = new THREE.ExtrudeGeometry(shapeBot2, { depth: T_bot, bevelEnabled: false, curveSegments: 180 });
+    const meshBot2 = new THREE.Mesh(geoBot2, botMat);
+    meshBot2.rotation.x = Math.PI / 2;
+    meshBot2.position.set(0, -H / 2 + T_bot, 0);
+    bottomGroup.add(meshBot2);
+
+    // Đường hàn TIG liên kết 2 miếng đáy (khe hở 0.1mm)
+    const botWeldX = (X_botSeam1 + X_botSeam2) / 2;
+    const botWeldGeo = new THREE.CylinderGeometry(0.0016, 0.0016, z_botSeam * 2, 16);
+    const botWeldMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.90, roughness: 0.35 });
+    const botWeldMesh = new THREE.Mesh(botWeldGeo, botWeldMat);
+    botWeldMesh.rotation.x = Math.PI / 2;
+    botWeldMesh.position.set(botWeldX, -H / 2 + T_bot / 2, 0);
+    bottomGroup.add(botWeldMesh);
+
+    // Viền mép sắc nét nổi bật từng đường cắt laser và lỗ vuông 45cm
+    const botEdgeMat = new THREE.LineBasicMaterial({ color: 0x0284c7, linewidth: 2 });
+    const edgeBot1 = new THREE.LineSegments(new THREE.EdgesGeometry(geoBot1), botEdgeMat);
+    edgeBot1.rotation.x = Math.PI / 2;
+    edgeBot1.position.copy(meshBot1.position);
+    bottomGroup.add(edgeBot1);
+
+    const edgeBot2 = new THREE.LineSegments(new THREE.EdgesGeometry(geoBot2), botEdgeMat);
+    edgeBot2.rotation.x = Math.PI / 2;
+    edgeBot2.position.copy(meshBot2.position);
+    bottomGroup.add(edgeBot2);
+
+    machineGroup.add(bottomGroup);
+
     scene.add(machineGroup);
 
     // ==========================================
@@ -1697,6 +1791,68 @@
       new THREE.Vector3(xRight, laserLineY, zTrapEnd)
     ]);
     laser12Group.add(new THREE.Line(trapCutEndGeo, laserCutMat));
+
+    // -------------------------------------------------------------
+    // 3. VÙNG CẮT LASER TẤM ĐÁY TRÒN Ø1500mm (KHOÉT LỖ VUÔNG 45cm)
+    // Cắt từ 2 miếng trên khổ tôn 125.5cm:
+    // - Miếng 1 (Lớn): Trọn khổ 125.5cm x 150cm, cắt 2 cung tròn + Lỗ vuông 45cm
+    // - Miếng 2 (Bù): Rộng 24.5cm x Dài 110.9cm (dây cung)
+    // -------------------------------------------------------------
+    const zBot1Start = zTrapEnd + (50 * PARAMS.scale);
+    const R_laserBot = (PARAMS.diameter / 2) * PARAMS.scale; // 1.5 units (750mm)
+    const zBot1Center = zBot1Start + R_laserBot;             // Tâm hình tròn dọc cuộn
+
+    // Cung laser đỉnh trên của Miếng 1
+    const topArcPts = [];
+    const numStepsLaser = 80;
+    for (let i = 0; i <= numStepsLaser; i++) {
+      const x = xLeft + (i / numStepsLaser) * plate12W;
+      const dz = Math.sqrt(Math.max(0, R_laserBot * R_laserBot - x * x));
+      topArcPts.push(new THREE.Vector3(x, laserLineY, zBot1Center - dz));
+    }
+    laser12Group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(topArcPts), laserCutMat));
+
+    // Cung laser đáy dưới của Miếng 1
+    const botArcPts = [];
+    for (let i = 0; i <= numStepsLaser; i++) {
+      const x = xLeft + (i / numStepsLaser) * plate12W;
+      const dz = Math.sqrt(Math.max(0, R_laserBot * R_laserBot - x * x));
+      botArcPts.push(new THREE.Vector3(x, laserLineY, zBot1Center + dz));
+    }
+    laser12Group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(botArcPts), laserCutMat));
+
+    // Lỗ khoét laser hình vuông 450x450mm ở tâm Miếng 1
+    const sqHoleLaserPts = [
+      new THREE.Vector3(-halfHoleSq, laserLineY, zBot1Center - halfHoleSq),
+      new THREE.Vector3(halfHoleSq, laserLineY, zBot1Center - halfHoleSq),
+      new THREE.Vector3(halfHoleSq, laserLineY, zBot1Center + halfHoleSq),
+      new THREE.Vector3(-halfHoleSq, laserLineY, zBot1Center + halfHoleSq),
+      new THREE.Vector3(-halfHoleSq, laserLineY, zBot1Center - halfHoleSq)
+    ];
+    laser12Group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(sqHoleLaserPts), laserCutMat));
+
+    // Miếng 2 (Miếng bù 24.5cm x 110.9cm) xếp tiếp theo cách 30mm
+    const zBot2Start = zBot1Center + R_laserBot + (30 * PARAMS.scale);
+    const zBot2Center = zBot2Start + z_botSeam;
+    const bot2LaserPts = [];
+    for (let i = 0; i <= numStepsLaser; i++) {
+      const t = -theta_botSeam + (i / numStepsLaser) * (2 * theta_botSeam);
+      const arcX = xLeft + (Math.cos(t) * R_laserBot - X_botSeam2);
+      const arcZ = zBot2Center + Math.sin(t) * R_laserBot;
+      bot2LaserPts.push(new THREE.Vector3(arcX, laserLineY, arcZ));
+    }
+    bot2LaserPts.push(new THREE.Vector3(xLeft, laserLineY, zBot2Center + z_botSeam));
+    bot2LaserPts.push(new THREE.Vector3(xLeft, laserLineY, zBot2Center - z_botSeam));
+    bot2LaserPts.push(bot2LaserPts[0]);
+    laser12Group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(bot2LaserPts), laserCutMat));
+
+    // Đường cắt laser ngang kết thúc toàn bộ phần phôi đáy
+    const zFinalEnd = zBot2Center + z_botSeam + (40 * PARAMS.scale);
+    const finalCutGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(xLeft, laserLineY, zFinalEnd),
+      new THREE.Vector3(xRight, laserLineY, zFinalEnd)
+    ]);
+    laser12Group.add(new THREE.Line(finalCutGeo, laserCutMat));
 
     // 3. THƯỚC ĐO CỰ THƯƠNG MẠI 12 MÉT (Vạch cữ mỗi 1000mm)
     const rulerX = xRight + 0.12;
@@ -2516,6 +2672,21 @@
       const badgeSpec = document.getElementById("badge-spec");
       if (badgeTitle) badgeTitle.innerText = "Phễu Tháp Hình Thang Bọc Motor & Chân Bệ Đỡ";
       if (badgeSpec) badgeSpec.innerText = "Vuông trên 24cm (240mm) | Vuông dưới 48cm (480mm) | Cao 30cm (300mm) | Inox 1.5mm";
+    };
+
+    // --- 9D. SOI TẤM ĐÁY TRÒN Ø1500mm x 1.2mm (KHOÉT LỖ VUÔNG 45cm) ---
+    window.focusBottomPlate = function() {
+      switchMainTab("machine");
+      controls.enableRotate = true;
+      controls.target.set(0, -H / 2, 0);
+      camera.up.set(0, 0, 1);
+      camera.position.set(0, -H / 2 - 2.8, 0.0001); // Nhìn từ dưới đáy lên
+      controls.update();
+
+      const badgeTitle = document.getElementById("badge-title");
+      const badgeSpec = document.getElementById("badge-spec");
+      if (badgeTitle) badgeTitle.innerText = "Tấm Đáy Tròn Inox Ø1500mm x 1.2mm (Khoét Lỗ Vuông 45x45cm)";
+      if (badgeSpec) badgeSpec.innerText = "Mép đáy bồn Y=-312.5mm | Ghép 2 miếng từ khổ 125.5cm (Miếng lớn 125.5cm + Miếng bù 24.5cm) | Khe hàn TIG 0.1mm | Lỗ vuông tâm 450x450mm";
     };
 
     // --- 10. RENDER LOOP ---
