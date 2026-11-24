@@ -171,7 +171,9 @@ export default function Sidebar() {
       {/* Footer Info */}
       <div className={`p-3 border-t border-slate-200 bg-slate-50 text-xs ${isCollapsed ? 'flex justify-center' : ''}`}>
         {isCollapsed ? (
-          <Terminal className="w-4 h-4 text-emerald-600" title="FreeCAD Flatpak: Online" />
+          <span title="FreeCAD Flatpak: Online">
+            <Terminal className="w-4 h-4 text-emerald-600" />
+          </span>
         ) : (
           <>
             <div className="flex items-center space-x-2 text-slate-700 mb-0.5">
