@@ -370,6 +370,9 @@
       <button class="action-btn" onclick="focusBottomPlate()">
         ⭕ Soi Đáy Ø150cm (Lỗ Vuông 45cm)
       </button>
+      <button class="action-btn" onclick="focusCylinder1000()">
+        🌪️ Soi Trụ Gió Ø1000x210mm
+      </button>
     </div>
   </div>
 
@@ -1694,6 +1697,52 @@
 
     machineGroup.add(bottomGroup);
 
+    // ===================================================================
+    // 8. HÌNH TRỤ INOX Ø1000mm x CAO 210mm x DÀY 1.2mm DƯỚI TẤM ĐÁY TRÒN
+    // Vừa chạm khít mặt dưới tấm đáy tại Y = -H/2 (-312.5mm), chúc xuống Y = -522.5mm
+    // Uốn từ phôi tấm 3141.6 x 210mm, hàn giáp mí TIG khe hở 0.1mm quy chuẩn
+    // ===================================================================
+    const cyl1000H_mm = 210;
+    const cyl1000D_mm = 1000;
+    const cyl1000T_mm = 1.2;
+
+    const cyl1000H = cyl1000H_mm * PARAMS.scale; // 0.42 units
+    const cyl1000R_out = (cyl1000D_mm / 2) * PARAMS.scale; // 1.0 units (500mm)
+    const cyl1000R_in = cyl1000R_out - (cyl1000T_mm * PARAMS.scale); // 0.9976 units (498.8mm)
+
+    // Khe hở hàn giáp mí 0.1mm
+    const cyl1000GapAngle = (PARAMS.jointGap / (cyl1000D_mm / 2)); // góc khe hở 0.1mm
+
+    const cyl1000Shape = new THREE.Shape();
+    cyl1000Shape.absarc(0, 0, cyl1000R_out, cyl1000GapAngle / 2, Math.PI * 2 - cyl1000GapAngle / 2, false);
+    cyl1000Shape.lineTo(Math.cos(Math.PI * 2 - cyl1000GapAngle / 2) * cyl1000R_in, Math.sin(Math.PI * 2 - cyl1000GapAngle / 2) * cyl1000R_in);
+    cyl1000Shape.absarc(0, 0, cyl1000R_in, Math.PI * 2 - cyl1000GapAngle / 2, cyl1000GapAngle / 2, true);
+    cyl1000Shape.lineTo(Math.cos(cyl1000GapAngle / 2) * cyl1000R_out, Math.sin(cyl1000GapAngle / 2) * cyl1000R_out);
+
+    const cyl1000Geo = new THREE.ExtrudeGeometry(cyl1000Shape, { depth: cyl1000H, bevelEnabled: false, curveSegments: 240 });
+    cyl1000Geo.center();
+
+    const cyl1000Mesh = new THREE.Mesh(cyl1000Geo, botMat);
+    cyl1000Mesh.rotation.x = Math.PI / 2;
+    // Đặt vừa chạm dưới tấm đáy: tấm đáy ở Y = -H/2 (-312.5mm)
+    // Tâm hình trụ tại Y = -H/2 - cyl1000H / 2 (-312.5 - 105 = -417.5mm)
+    const cyl1000CenterY = -H / 2 - (cyl1000H / 2);
+    cyl1000Mesh.position.set(0, cyl1000CenterY, 0);
+    machineGroup.add(cyl1000Mesh);
+
+    // Đường hàn TIG giáp mí dọc thân hình trụ Ø1000mm
+    const cyl1000WeldGeo = new THREE.CylinderGeometry(0.0016, 0.0016, cyl1000H, 16);
+    const cyl1000WeldMesh = new THREE.Mesh(cyl1000WeldGeo, botWeldMat);
+    cyl1000WeldMesh.position.set((cyl1000R_out + cyl1000R_in) / 2, cyl1000CenterY, 0);
+    machineGroup.add(cyl1000WeldMesh);
+
+    // Viền mép sắc nét nổi bật miệng trên và miệng dưới
+    const cyl1000EdgeMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 });
+    const cyl1000EdgeMesh = new THREE.LineSegments(new THREE.EdgesGeometry(cyl1000Geo), cyl1000EdgeMat);
+    cyl1000EdgeMesh.rotation.x = Math.PI / 2;
+    cyl1000EdgeMesh.position.copy(cyl1000Mesh.position);
+    machineGroup.add(cyl1000EdgeMesh);
+
     scene.add(machineGroup);
 
     // ==========================================
@@ -1854,6 +1903,33 @@
       new THREE.Vector3(xRight, laserLineY, zFinalEnd)
     ]);
     laser12Group.add(new THREE.Line(finalCutGeo, laserCutMat));
+
+    // -------------------------------------------------------------
+    // 4. VÙNG CẮT LASER HÌNH TRỤ Ø1000mm x CAO 210mm (PHÔI TẤM 3141.6 x 210mm)
+    // Dài dọc cuộn: 3141.6mm (pi x 1000), Rộng: 210mm
+    // -------------------------------------------------------------
+    const zCyl1000Start = zFinalEnd + (40 * PARAMS.scale);
+    const cyl1000L_flat = (Math.PI * 1000) * PARAMS.scale; // 6.2832 units (3141.6mm)
+    const cyl1000W_flat = 210 * PARAMS.scale;              // 0.42 units (210mm)
+    const zCyl1000End = zCyl1000Start + cyl1000L_flat;
+    const xCylRight = xLeft + cyl1000W_flat;
+
+    const cylCutPts = [
+      new THREE.Vector3(xLeft, laserLineY, zCyl1000Start),
+      new THREE.Vector3(xCylRight, laserLineY, zCyl1000Start),
+      new THREE.Vector3(xCylRight, laserLineY, zCyl1000End),
+      new THREE.Vector3(xLeft, laserLineY, zCyl1000End),
+      new THREE.Vector3(xLeft, laserLineY, zCyl1000Start)
+    ];
+    laser12Group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(cylCutPts), laserCutMat));
+
+    // Đường cắt laser ngang kết thúc toàn bộ phần phôi gia công trên cuộn 12m
+    const zTotalCutEnd = zCyl1000End + (40 * PARAMS.scale);
+    const totalCutEndGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(xLeft, laserLineY, zTotalCutEnd),
+      new THREE.Vector3(xRight, laserLineY, zTotalCutEnd)
+    ]);
+    laser12Group.add(new THREE.Line(totalCutEndGeo, laserCutMat));
 
     // 3. THƯỚC ĐO CỰ THƯƠNG MẠI 12 MÉT (Vạch cữ mỗi 1000mm)
     const rulerX = xRight + 0.12;
@@ -2688,6 +2764,22 @@
       const badgeSpec = document.getElementById("badge-spec");
       if (badgeTitle) badgeTitle.innerText = "Tấm Đáy Tròn Inox Ø1500mm x 1.2mm (Khoét Lỗ Vuông 45x45cm)";
       if (badgeSpec) badgeSpec.innerText = "Mép đáy bồn Y=-312.5mm | Ghép 2 miếng từ khổ 125.5cm (Miếng lớn 125.5cm + Miếng bù 24.5cm) | Khe hàn TIG 0.1mm | Lỗ vuông tâm 450x450mm";
+    };
+
+    // --- 9E. SOI HÌNH TRỤ GIÓ INOX Ø1000mm x CAO 210mm x 1.2mm ---
+    window.focusCylinder1000 = function() {
+      switchMainTab("machine");
+      camera.up.set(0, 1, 0);
+      controls.enableRotate = true;
+      const cyl1000MidY = -H / 2 - (210 * PARAMS.scale / 2); // Y = -417.5mm
+      controls.target.set(0, cyl1000MidY, 0);
+      camera.position.set(1.8, cyl1000MidY - 0.2, 1.8);
+      controls.update();
+
+      const badgeTitle = document.getElementById("badge-title");
+      const badgeSpec = document.getElementById("badge-spec");
+      if (badgeTitle) badgeTitle.innerText = "Hình Trụ Inox Ø1000mm x Cao 210mm x 1.2mm Dưới Đáy";
+      if (badgeSpec) badgeSpec.innerText = "Mép trên tiếp giáp mặt dưới tấm đáy Y=-312.5mm, chúc xuống Y=-522.5mm | Uốn từ phôi 3141.6x210mm | Hàn TIG giáp mí 0.1mm";
     };
 
     // --- 10. RENDER LOOP ---
