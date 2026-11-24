@@ -365,7 +365,7 @@
         🔍 Soi Cốt Ø38mm & Clavette 1cm
       </button>
       <button class="action-btn" onclick="focusFunnelTower()">
-        📐 Soi Phễu Tháp 24-48-30cm
+        📐 Soi Phễu Tháp 24-45cm
       </button>
       <button class="action-btn" onclick="focusBottomPlate()">
         ⭕ Soi Đáy Ø150cm (Lỗ Vuông 45cm)
@@ -1514,12 +1514,13 @@
 
     // ===================================================================
     // 6. PHỄU THÁP HÌNH THANG (CHÓP CỤT 4 CẠNH) TREO DƯỚI ĐÁY BỒN BỌC MOTOR
-    // KIÊM BỆ ĐỠ CHÂN MÁY: VUÔNG TRÊN 24cm (240mm), VUÔNG DƯỚI 48cm (480mm), CAO 30cm (300mm)
+    // KIÊM BỆ ĐỠ CHÂN MÁY: VUÔNG TRÊN 24cm (240mm), VUÔNG DƯỚI 45cm (450mm), CAO 29.24cm (292.4mm)
+    // VỪA CHẠM KHÍT MÉP LỖ KHOÉT VUÔNG 45cm CỦA TẤM ĐÁY MÁY TẠI Y = -H/2
     // TẠO THÀNH BỞI 4 TẤM INOX HÌNH THANG DÀY 1.5mm
     // ===================================================================
     // funnelTopW = 240 * PARAMS.scale (đã khai báo ở phần khung bệ phía trên)
-    const funnelBotW = 480 * PARAMS.scale; // 0.96 (480mm = 48cm)
-    const funnelH = 300 * PARAMS.scale;    // 0.60 (300mm = 30cm)
+    const funnelBotW = 450 * PARAMS.scale; // 0.90 (450mm = 45cm bóp vừa chạm mép lỗ khoét 45cm)
+    const funnelH = 292.4 * PARAMS.scale;  // 0.5848 (292.4mm = 312.5 - 20.1mm, vừa chạm mép đáy Y=-H/2)
     const funnelT = 1.5 * PARAMS.scale;    // 0.003 (1.5mm inox)
 
     const funnelGroup = new THREE.Group();
@@ -2531,7 +2532,7 @@
         materialsGroup.visible = false;
 
         badgeTitle.innerText = "1. Cụm Máy (Bồn Hoàn Chỉnh)";
-        badgeSpec.innerText = "Ø1500 x 625mm | 2 Vành Ống Tròn Ø30x1.2mm Bụng Chạm Mép Đỉnh & Đáy (Cách 0.1mm) | Phễu Tháp 24-48-30cm | Motor Cốt Ø38mm";
+        badgeSpec.innerText = "Ø1500 x 625mm | 2 Vành Ống Tròn Ø30x1.2mm | Phễu Tháp 24-45cm (Cao 29.24cm vừa chạm mép đáy) | Tấm Đáy Ø150cm (Lỗ Vuông 45cm) | Motor Cốt Ø38mm";
 
         camera.up.set(0, 1, 0);
         controls.enableRotate = true;
@@ -2671,7 +2672,7 @@
       const badgeTitle = document.getElementById("badge-title");
       const badgeSpec = document.getElementById("badge-spec");
       if (badgeTitle) badgeTitle.innerText = "Phễu Tháp Hình Thang Bọc Motor & Chân Bệ Đỡ";
-      if (badgeSpec) badgeSpec.innerText = "Vuông trên 24cm (240mm) | Vuông dưới 48cm (480mm) | Cao 30cm (300mm) | Inox 1.5mm";
+      if (badgeSpec) badgeSpec.innerText = "Vuông trên 24cm (240mm) | Vuông dưới 45cm (450mm) | Cao 29.24cm (292.4mm) vừa chạm khít lỗ khoét 45cm tấm đáy | Inox 1.5mm";
     };
 
     // --- 9D. SOI TẤM ĐÁY TRÒN Ø1500mm x 1.2mm (KHOÉT LỖ VUÔNG 45cm) ---
