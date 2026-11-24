@@ -348,25 +348,24 @@
     <div class="main-tab-bar">
       <button class="main-tab-btn active" id="tab-machine" onclick="switchMainTab('machine')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-        Máy (Cụm Bồn Hoàn Chỉnh)
+        1. Cụm Máy (Bồn Hoàn Chỉnh)
       </button>
       <button class="main-tab-btn" id="tab-detail" onclick="switchMainTab('detail')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
-        Chi Tiết (Phôi Vật Tư)
+        2. Vật Tư (4 Phôi Nhà Máy)
       </button>
     </div>
 
-    <!-- CÁC MỤC CON BÊN DƯỚI CHI TIẾT -->
-    <div id="sub-nav">
-      <button class="sub-tab-btn active" id="sub-gold" onclick="switchDetailItem('gold')">1. Tấm Inox Vàng (Vỏ Bồn)</button>
-      <button class="sub-tab-btn" id="sub-mesh" onclick="switchDetailItem('mesh')">2. Tấm Inox Lưới Đục Lỗ (Miếng 1000 + Miếng 500)</button>
-      <button class="sub-tab-btn" id="sub-square" onclick="switchDetailItem('square')">3. Hộp Inox Vuông 2cm Rỗng (Dài 20m)</button>
-    </div>
-
-    <!-- NÚT XEM GHÉP 2 TẤM TRÒN -->
-    <div id="action-nav">
-      <button class="action-btn btn-accent" id="btn-toggle-join" onclick="toggleJoinPreview()">
-        🔗 Xem Ghép 2 Tấm Tròn (Ø1500mm)
+    <!-- NÚT ĐIỀU KHIỂN CỤM MÁY (MOTOR & PHỄU THÁP) -->
+    <div id="machine-nav" style="display: flex; gap: 6px;">
+      <button class="action-btn" id="btn-toggle-funnel" onclick="toggleFunnelTransparency()">
+        👁️ Nhìn Xuyên Phễu Tháp
+      </button>
+      <button class="action-btn btn-accent" onclick="focusShaftKey()">
+        🔍 Soi Cốt Ø38mm & Clavette 1cm
+      </button>
+      <button class="action-btn" onclick="focusFunnelTower()">
+        📐 Soi Phễu Tháp 24-48-30cm
       </button>
     </div>
   </div>
@@ -401,6 +400,18 @@
         </button>
         <button class="tool-btn" onclick="setViewTop()">Mặt Bằng (Top View)</button>
         <button class="tool-btn" onclick="setViewIso()">Phối Cảnh (Iso)</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="menu-title">Cơ Cấu Motor Đáy Bồn</div>
+      <div class="btn-group">
+        <button class="tool-btn" onclick="focusShaftKey()">
+          🔍 Soi Cốt Ø38mm & Clavette 1cm
+        </button>
+        <button class="tool-btn" onclick="setViewIso()">
+          ↺ Về Toàn Cảnh Bồn
+        </button>
       </div>
     </div>
 
@@ -541,6 +552,68 @@
     const wallWeldMesh = new THREE.Mesh(wallWeldGeo, wallWeldMat);
     wallWeldMesh.position.set(Rmid, 0, 0);
     machineGroup.add(wallWeldMesh);
+
+    // ===================================================================
+    // 2 VÀNH ỐNG INOX TRÒN Ø30mm (DÀY 1.2mm RỖNG RUỘT) UỐN TRÒN ÔM 2 ĐẦU BỒN
+    // Đường kính trong: Ø1500mm | Cách mặt ngoài vỏ bồn đúng 0.1mm (Phương án A)
+    // ===================================================================
+    const pipeRingGap = PARAMS.jointGap * PARAMS.scale; // 0.1mm = 0.0002 units
+    const pipeRingR_in = Rout + pipeRingGap;             // 1.5002 (Bán kính trong vành cách vỏ bồn 0.1mm)
+    const pipeTubeR_out = (30 / 2) * PARAMS.scale;       // 15mm = 0.03 units (Bán kính ngoài tiết diện ống)
+    const pipeTubeR_in = (27.6 / 2) * PARAMS.scale;      // 13.8mm = 0.0276 units (Lòng trong ống dày 1.2mm)
+    const pipeRingR_center = pipeRingR_in + pipeTubeR_out; // 765.1mm = 1.5302 units (Tâm tiết diện ống)
+
+    // Góc hở đường hàn giáp mí 0.1mm của vành uốn
+    const pipeRingGapAngle = (PARAMS.jointGap / (pipeRingR_center / PARAMS.scale));
+
+    const pipeTorusMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      metalness: 0.95,
+      roughness: 0.16,
+      side: THREE.DoubleSide
+    });
+    const ringWeldMat = new THREE.MeshStandardMaterial({ color: 0xc89d32, metalness: 0.92, roughness: 0.32 });
+
+    // 2 vị trí đầu bồn: Vành trên dịch lên +1.5cm (tâm ống tại Y = +H/2), Vành dưới dịch xuống -1.5cm (tâm ống tại Y = -H/2) để bụng ống chạm vào mép thân bồn
+    const pipeRingYPositions = [
+      H / 2,   // Vành trên: tâm ống khớp mép đỉnh (+0.625)
+      -H / 2   // Vành dưới: tâm ống khớp mép đáy (-0.625)
+    ];
+
+    pipeRingYPositions.forEach((yPos) => {
+      // Vỏ ngoài của vành ống rỗng
+      const torusOuterGeo = new THREE.TorusGeometry(
+        pipeRingR_center,
+        pipeTubeR_out,
+        32,
+        180,
+        Math.PI * 2 - pipeRingGapAngle
+      );
+      const torusOuterMesh = new THREE.Mesh(torusOuterGeo, pipeTorusMat);
+      torusOuterMesh.rotation.x = Math.PI / 2;
+      torusOuterMesh.position.y = yPos;
+      machineGroup.add(torusOuterMesh);
+
+      // Lòng trong rỗng ruột (độ dày thành 1.2mm)
+      const torusInnerGeo = new THREE.TorusGeometry(
+        pipeRingR_center,
+        pipeTubeR_in,
+        32,
+        180,
+        Math.PI * 2 - pipeRingGapAngle
+      );
+      const torusInnerMesh = new THREE.Mesh(torusInnerGeo, pipeTorusMat);
+      torusInnerMesh.rotation.x = Math.PI / 2;
+      torusInnerMesh.position.y = yPos;
+      machineGroup.add(torusInnerMesh);
+
+      // Mối hàn TIG giáp mí 0.1mm liên kết 2 đầu ống uốn tại vị trí đồng trục với đường hàn thân bồn
+      const ringWeldGeo = new THREE.CylinderGeometry(pipeTubeR_out * 1.03, pipeTubeR_out * 1.03, pipeRingGap * 2.5, 16);
+      const ringWeldMesh = new THREE.Mesh(ringWeldGeo, ringWeldMat);
+      ringWeldMesh.rotation.x = Math.PI / 2;
+      ringWeldMesh.position.set(pipeRingR_center, yPos, 0);
+      machineGroup.add(ringWeldMesh);
+    });
 
     // ===================================================================
     // VẬT LIỆU TÔN LƯỚI ĐỤC LỖ TIÊU CHUẨN THỰC TẾ (KHỔ 1000 x 3000mm)
@@ -752,6 +825,145 @@
       return geo;
     }
 
+    // Hàm tạo thanh hộp chữ nhật thẳng theo phương Z (dùng cho 2 cạnh dọc của khung vuông bệ 24x24cm)
+    function createStraightHollowTubeZ(lenZ, wX, hY, t) {
+      const z1 = -lenZ / 2;
+      const z2 = lenZ / 2;
+      const x1 = -wX / 2;
+      const x2 = wX / 2;
+      const x1_in = x1 + t;
+      const x2_in = x2 - t;
+
+      const yTop = 0;
+      const yBot = -hY;
+      const yTop_in = -t;
+      const yBot_in = -hY + t;
+
+      const positions = [];
+      const indices = [];
+
+      function addQuad(p0, p1, p2, p3) {
+        const base = positions.length / 3;
+        positions.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z);
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+
+      // 4 mặt ngoài
+      addQuad({ x: x1, y: yTop, z: z1 }, { x: x2, y: yTop, z: z1 }, { x: x2, y: yTop, z: z2 }, { x: x1, y: yTop, z: z2 });
+      addQuad({ x: x1, y: yBot, z: z2 }, { x: x2, y: yBot, z: z2 }, { x: x2, y: yBot, z: z1 }, { x: x1, y: yBot, z: z1 });
+      addQuad({ x: x1, y: yBot, z: z1 }, { x: x1, y: yBot, z: z2 }, { x: x1, y: yTop, z: z2 }, { x: x1, y: yTop, z: z1 });
+      addQuad({ x: x2, y: yTop, z: z1 }, { x: x2, y: yTop, z: z2 }, { x: x2, y: yBot, z: z2 }, { x: x2, y: yBot, z: z1 });
+
+      // 4 mặt trong
+      addQuad({ x: x1_in, y: yTop_in, z: z2 }, { x: x2_in, y: yTop_in, z: z2 }, { x: x2_in, y: yTop_in, z: z1 }, { x: x1_in, y: yTop_in, z: z1 });
+      addQuad({ x: x1_in, y: yBot_in, z: z1 }, { x: x2_in, y: yBot_in, z: z1 }, { x: x2_in, y: yBot_in, z: z2 }, { x: x1_in, y: yBot_in, z: z2 });
+      addQuad({ x: x1_in, y: yTop_in, z: z1 }, { x: x1_in, y: yTop_in, z: z2 }, { x: x1_in, y: yBot_in, z: z2 }, { x: x1_in, y: yBot_in, z: z1 });
+      addQuad({ x: x2_in, y: yBot_in, z: z1 }, { x: x2_in, y: yBot_in, z: z2 }, { x: x2_in, y: yTop_in, z: z2 }, { x: x2_in, y: yTop_in, z: z1 });
+
+      // 2 mặt cắt phẳng ở 2 đầu
+      addQuad({ x: x1, y: yTop, z: z2 }, { x: x2, y: yTop, z: z2 }, { x: x2_in, y: yTop_in, z: z2 }, { x: x1_in, y: yTop_in, z: z2 });
+      addQuad({ x: x2, y: yTop, z: z2 }, { x: x2, y: yBot, z: z2 }, { x: x2_in, y: yBot_in, z: z2 }, { x: x2_in, y: yTop_in, z: z2 });
+      addQuad({ x: x2, y: yBot, z: z2 }, { x: x1, y: yBot, z: z2 }, { x: x1_in, y: yBot_in, z: z2 }, { x: x2_in, y: yBot_in, z: z2 });
+      addQuad({ x: x1, y: yBot, z: z2 }, { x: x1, y: yTop, z: z2 }, { x: x1_in, y: yTop_in, z: z2 }, { x: x1_in, y: yBot_in, z: z2 });
+
+      addQuad({ x: x2, y: yTop, z: z1 }, { x: x1, y: yTop, z: z1 }, { x: x1_in, y: yTop_in, z: z1 }, { x: x2_in, y: yTop_in, z: z1 });
+      addQuad({ x: x2, y: yBot, z: z1 }, { x: x2, y: yBot, z: z1 }, { x: x2_in, y: yBot_in, z: z1 }, { x: x2_in, y: yTop_in, z: z1 });
+      addQuad({ x: x1, y: yBot, z: z1 }, { x: x2, y: yBot, z: z1 }, { x: x2_in, y: yBot_in, z: z1 }, { x: x1_in, y: yBot_in, z: z1 });
+      addQuad({ x: x1, y: yTop, z: z1 }, { x: x1, y: yBot, z: z1 }, { x: x1_in, y: yBot_in, z: z1 }, { x: x1_in, y: yTop_in, z: z1 });
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // Hàm tạo dầm dọc bị cắt đứt tại mép ngoài khung phễu (cách 0.1mm khe hở hàn) và vát ôm theo bồn
+    function createCutLongTubeGeo(x0, zCutInner, isPos, R_tank, gap, w, h, t) {
+      const R_cut = R_tank - gap;
+      const x1 = x0 - w / 2;
+      const x2 = x0 + w / 2;
+      const x1_in = x1 + t;
+      const x2_in = x2 - t;
+
+      const z1_out = Math.sqrt(Math.max(0, R_cut * R_cut - x1 * x1));
+      const z2_out = Math.sqrt(Math.max(0, R_cut * R_cut - x2 * x2));
+      const z1_in  = Math.sqrt(Math.max(0, R_cut * R_cut - x1_in * x1_in));
+      const z2_in  = Math.sqrt(Math.max(0, R_cut * R_cut - x2_in * x2_in));
+
+      const yTop = 0;
+      const yBot = -h;
+      const yTop_in = -t;
+      const yBot_in = -h + t;
+
+      const positions = [];
+      const indices = [];
+
+      function addQuad(p0, p1, p2, p3) {
+        const base = positions.length / 3;
+        positions.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z);
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+
+      if (isPos) {
+        const zIn = zCutInner;
+        // 4 mặt ngoài
+        addQuad({ x: x1, y: yTop, z: zIn }, { x: x2, y: yTop, z: zIn }, { x: x2, y: yTop, z: z2_out }, { x: x1, y: yTop, z: z1_out });
+        addQuad({ x: x1, y: yBot, z: z1_out }, { x: x2, y: yBot, z: z2_out }, { x: x2, y: yBot, z: zIn }, { x: x1, y: yBot, z: zIn });
+        addQuad({ x: x1, y: yBot, z: zIn }, { x: x1, y: yBot, z: z1_out }, { x: x1, y: yTop, z: z1_out }, { x: x1, y: yTop, z: zIn });
+        addQuad({ x: x2, y: yTop, z: zIn }, { x: x2, y: yTop, z: z2_out }, { x: x2, y: yBot, z: z2_out }, { x: x2, y: yBot, z: zIn });
+
+        // 4 mặt trong
+        addQuad({ x: x1_in, y: yTop_in, z: z1_in }, { x: x2_in, y: yTop_in, z: z2_in }, { x: x2_in, y: yTop_in, z: zIn }, { x: x1_in, y: yTop_in, z: zIn });
+        addQuad({ x: x1_in, y: yBot_in, z: zIn }, { x: x2_in, y: yBot_in, z: zIn }, { x: x2_in, y: yBot_in, z: z2_in }, { x: x1_in, y: yBot_in, z: z1_in });
+        addQuad({ x: x1_in, y: yTop_in, z: zIn }, { x: x1_in, y: yTop_in, z: z1_in }, { x: x1_in, y: yBot_in, z: z1_in }, { x: x1_in, y: yBot_in, z: zIn });
+        addQuad({ x: x2_in, y: yBot_in, z: zIn }, { x: x2_in, y: yBot_in, z: z2_in }, { x: x2_in, y: yTop_in, z: z2_in }, { x: x2_in, y: yTop_in, z: zIn });
+
+        // Mặt cắt đầu trong (tại zIn phẳng)
+        addQuad({ x: x1, y: yTop, z: zIn }, { x: x1_in, y: yTop_in, z: zIn }, { x: x2_in, y: yTop_in, z: zIn }, { x: x2, y: yTop, z: zIn });
+        addQuad({ x: x2, y: yBot, z: zIn }, { x: x2_in, y: yBot_in, z: zIn }, { x: x1_in, y: yBot_in, z: zIn }, { x: x1, y: yBot, z: zIn });
+        addQuad({ x: x1, y: yBot, z: zIn }, { x: x1_in, y: yBot_in, z: zIn }, { x: x1_in, y: yTop_in, z: zIn }, { x: x1, y: yTop, z: zIn });
+        addQuad({ x: x2, y: yTop, z: zIn }, { x: x2_in, y: yTop_in, z: zIn }, { x: x2_in, y: yBot_in, z: zIn }, { x: x2, y: yBot, z: zIn });
+
+        // Mặt cắt đầu ngoài (ôm cong bồn)
+        addQuad({ x: x1, y: yTop, z: z1_out }, { x: x2, y: yTop, z: z2_out }, { x: x2_in, y: yTop_in, z: z2_in }, { x: x1_in, y: yTop_in, z: z1_in });
+        addQuad({ x: x2, y: yTop, z: z2_out }, { x: x2, y: yBot, z: z2_out }, { x: x2_in, y: yBot_in, z: z2_in }, { x: x2_in, y: yTop_in, z: z2_in });
+        addQuad({ x: x2, y: yBot, z: z2_out }, { x: x1, y: yBot, z: z1_out }, { x: x1_in, y: yBot_in, z: z1_in }, { x: x2, y: yBot_in, z: z2_in });
+        addQuad({ x: x1, y: yBot, z: z1_out }, { x: x1, y: yTop, z: z1_out }, { x: x1_in, y: yTop_in, z: z1_in }, { x: x1_in, y: yBot_in, z: z1_in });
+      } else {
+        const zIn = -zCutInner;
+        // 4 mặt ngoài
+        addQuad({ x: x1, y: yTop, z: -z1_out }, { x: x2, y: yTop, z: -z2_out }, { x: x2, y: yTop, z: zIn }, { x: x1, y: yTop, z: zIn });
+        addQuad({ x: x1, y: yBot, z: zIn }, { x: x2, y: yBot, z: zIn }, { x: x2, y: yBot, z: -z2_out }, { x: x1, y: yBot, z: -z1_out });
+        addQuad({ x: x1, y: yBot, z: -z1_out }, { x: x1, y: yBot, z: zIn }, { x: x1, y: yTop, z: zIn }, { x: x1, y: yTop, z: -z1_out });
+        addQuad({ x: x2, y: yTop, z: -z2_out }, { x: x2, y: yTop, z: zIn }, { x: x2, y: yBot, z: zIn }, { x: x2, y: yBot, z: -z2_out });
+
+        // 4 mặt trong
+        addQuad({ x: x1_in, y: yTop_in, z: zIn }, { x: x2_in, y: yTop_in, z: zIn }, { x: x2_in, y: yTop_in, z: -z2_in }, { x: x1_in, y: yTop_in, z: -z1_in });
+        addQuad({ x: x1_in, y: yBot_in, z: -z1_in }, { x: x2_in, y: yBot_in, z: -z2_in }, { x: x2_in, y: yBot_in, z: zIn }, { x: x1_in, y: yBot_in, z: zIn });
+        addQuad({ x: x1_in, y: yTop_in, z: -z1_in }, { x: x1_in, y: yTop_in, z: zIn }, { x: x1_in, y: yBot_in, z: zIn }, { x: x1_in, y: yBot_in, z: -z1_in });
+        addQuad({ x: x2_in, y: yBot_in, z: -z2_in }, { x: x2_in, y: yBot_in, z: zIn }, { x: x2_in, y: yTop_in, z: zIn }, { x: x2_in, y: yTop_in, z: -z2_in });
+
+        // Mặt cắt đầu trong (tại zIn phẳng)
+        addQuad({ x: x2, y: yTop, z: zIn }, { x: x2_in, y: yTop_in, z: zIn }, { x: x1_in, y: yTop_in, z: zIn }, { x: x1, y: yTop, z: zIn });
+        addQuad({ x: x1, y: yBot, z: zIn }, { x: x1_in, y: yBot_in, z: zIn }, { x: x2_in, y: yBot_in, z: zIn }, { x: x2, y: yBot, z: zIn });
+        addQuad({ x: x2, y: yBot, z: zIn }, { x: x2_in, y: yBot_in, z: zIn }, { x: x2_in, y: yTop_in, z: zIn }, { x: x2, y: yTop, z: zIn });
+        addQuad({ x: x1, y: yTop, z: zIn }, { x: x1_in, y: yTop_in, z: zIn }, { x: x1_in, y: yBot_in, z: zIn }, { x: x1, y: yBot, z: zIn });
+
+        // Mặt cắt đầu ngoài (ôm cong bồn)
+        addQuad({ x: x2, y: yTop, z: -z2_out }, { x: x1, y: yTop, z: -z1_out }, { x: x1_in, y: yTop_in, z: -z1_in }, { x: x2_in, y: yTop_in, z: -z2_in });
+        addQuad({ x: x2, y: yBot, z: -z2_out }, { x: x2, y: yBot, z: -z2_out }, { x: x2_in, y: yBot_in, z: -z2_in }, { x: x2_in, y: yBot_in, z: -z2_in });
+        addQuad({ x: x1, y: yBot, z: -z1_out }, { x: x2, y: yBot, z: -z2_out }, { x: x2_in, y: yBot_in, z: -z2_in }, { x: x1_in, y: yBot_in, z: -z1_in });
+        addQuad({ x: x1, y: yTop, z: -z1_out }, { x: x1, y: yBot, z: -z1_out }, { x: x1_in, y: yBot_in, z: -z1_in }, { x: x1_in, y: yTop_in, z: -z1_in });
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
     const sqBeamW = PARAMS.squareSize * PARAMS.scale;    // 0.04 (20mm)
     const sqBeamH = PARAMS.squareSize * PARAMS.scale;    // 0.04 (20mm)
     const sqBeamT = PARAMS.squareWall * PARAMS.scale;    // 0.002 (1.0mm)
@@ -772,14 +984,13 @@
     const sqCrossX_outL = -(sqDistX_int + sqBeamW / 2 + sqClearSpan / 2); // -0.88 (-440mm)
     const sqCrossX_outR = sqDistX_int + sqBeamW / 2 + sqClearSpan / 2;   // +0.88 (+440mm)
 
-    // Vị trí Z các thanh ngang xen kẽ (bước 20cm, so le 10cm)
-    const crossPositionsZ_col0 = [-500, -300, -100, 100, 300, 500].map(z => z * PARAMS.scale); // Dãy giữa: 6 cây
-    const crossPositionsZ_col1 = [-600, -400, -200, 0, 200, 400, 600].map(z => z * PARAMS.scale); // Dãy trung gian: 7 cây/bên (phủ kín 2 đầu)
-    const crossPositionsZ_col2 = [-500, -300, -100, 100, 300, 500].map(z => z * PARAMS.scale); // Dãy ngoài: 6 cây/bên (phủ kín 2 đầu)
-
-    // Dãy cánh cung ngoài cùng (từ mặt ngoài thanh dọc thứ 3 ra sát thành bồn cong, đã bỏ 4 thanh cụt 4 góc)
+    // Vị trí Z các thanh ngang xen kẽ (bước lọt lòng đúng 20cm = 200mm, tim thanh cách nhau 220mm)
+    // Ô giữa lọt lòng đúng [-100, 100]mm (vuông 20cm), 4 thanh vuông 2cm bọc ngoài phủ bì đúng [-120, 120]mm (vuông 24cm)
+    const crossPositionsZ_col0 = [-550, -330, -110, 110, 330, 550].map(z => z * PARAMS.scale); // Dãy giữa: 6 cây (2 cây giữa tại Z = ±110mm)
+    const crossPositionsZ_col1 = [-660, -440, -220, 0, 220, 440, 660].map(z => z * PARAMS.scale); // Dãy trung gian: 7 cây/bên xen kẽ
+    const crossPositionsZ_col2 = [-330, -110, 110, 330].map(z => z * PARAMS.scale); // Dãy ngoài: 4 cây/bên (loại bỏ Z=±550mm do vượt quá bán kính bồn 750mm)
+    const rimPositionsZ = [-220, 0, 220].map(z => z * PARAMS.scale); // Dãy cánh cung ngoài: 3 cây/bên
     const sqLongOuterX = sqDistX_out + sqBeamW / 2; // 0.56 (560mm)
-    const rimPositionsZ = [-200, 0, 200].map(z => z * PARAMS.scale); // 3 cây/bên (bỏ 4 thanh cụt Z = ±400mm)
 
     function createCrossHollowTubeGeo(lenX, wZ, hY, t) {
       const x1 = -lenX / 2;
@@ -923,18 +1134,71 @@
     });
     const supportEdgeMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 });
 
-    // 1. Cặp thanh giằng dọc giữa (lọt lòng 20cm kẹp giữa lỗ Ø40mm, mặt trong tại X = ±100mm)
-    const tubeGeoLeft = createBeveledHollowTubeGeo(-sqDistX_mid, Rmesh, sqGap, sqBeamW, sqBeamH, sqBeamT);
-    const tubeMeshLeft = new THREE.Mesh(tubeGeoLeft, supportTubeMat);
-    machineGroup.add(tubeMeshLeft);
-    const tubeEdgesLeft = new THREE.LineSegments(new THREE.EdgesGeometry(tubeGeoLeft), supportEdgeMat);
-    machineGroup.add(tubeEdgesLeft);
+    // 1. CẶP THANH GIẰNG DỌC GIỮA: CẮT ĐỨT TẠI MÉP KHUNG VUÔNG BỆ 24cm (HỞ 0.1mm HÀN GIÁP MÍ)
+    // Khung bệ ở giữa dài 240mm (Z: -120 đến +120mm), dầm dọc từ ngoài chạy vào dừng tại Z = ±120.1mm
+    const funnelTopW = 240 * PARAMS.scale; // 0.48 (240mm = 24cm)
+    const zCutInner = (funnelTopW / 2) + sqGap; // 120.1mm (0.2402 units)
+    const frameSideGeo = createStraightHollowTubeZ(funnelTopW, sqBeamW, sqBeamH, sqBeamT);
+    const frameSideEdgeGeo = new THREE.EdgesGeometry(frameSideGeo);
 
-    const tubeGeoRight = createBeveledHollowTubeGeo(sqDistX_mid, Rmesh, sqGap, sqBeamW, sqBeamH, sqBeamT);
-    const tubeMeshRight = new THREE.Mesh(tubeGeoRight, supportTubeMat);
-    machineGroup.add(tubeMeshRight);
-    const tubeEdgesRight = new THREE.LineSegments(new THREE.EdgesGeometry(tubeGeoRight), supportEdgeMat);
-    machineGroup.add(tubeEdgesRight);
+    // 2 Cạnh dọc của khung vuông bệ 24x24cm (ôm khít mép trên của phễu)
+    const frameMeshLeft = new THREE.Mesh(frameSideGeo, supportTubeMat);
+    frameMeshLeft.position.set(-sqDistX_mid, 0, 0);
+    machineGroup.add(frameMeshLeft);
+    const frameEdgesLeft = new THREE.LineSegments(frameSideEdgeGeo, supportEdgeMat);
+    frameEdgesLeft.position.copy(frameMeshLeft.position);
+    machineGroup.add(frameEdgesLeft);
+
+    const frameMeshRight = new THREE.Mesh(frameSideGeo, supportTubeMat);
+    frameMeshRight.position.set(sqDistX_mid, 0, 0);
+    machineGroup.add(frameMeshRight);
+    const frameEdgesRight = new THREE.LineSegments(frameSideEdgeGeo, supportEdgeMat);
+    frameEdgesRight.position.copy(frameMeshRight.position);
+    machineGroup.add(frameEdgesRight);
+
+    // Nhánh dầm dọc trước (+Z: từ +120.1mm ra sát thành bồn)
+    const tubeGeoLeftPos = createCutLongTubeGeo(-sqDistX_mid, zCutInner, true, Rmesh, sqGap, sqBeamW, sqBeamH, sqBeamT);
+    const tubeMeshLeftPos = new THREE.Mesh(tubeGeoLeftPos, supportTubeMat);
+    machineGroup.add(tubeMeshLeftPos);
+    const tubeEdgesLeftPos = new THREE.LineSegments(new THREE.EdgesGeometry(tubeGeoLeftPos), supportEdgeMat);
+    machineGroup.add(tubeEdgesLeftPos);
+
+    const tubeGeoRightPos = createCutLongTubeGeo(sqDistX_mid, zCutInner, true, Rmesh, sqGap, sqBeamW, sqBeamH, sqBeamT);
+    const tubeMeshRightPos = new THREE.Mesh(tubeGeoRightPos, supportTubeMat);
+    machineGroup.add(tubeMeshRightPos);
+    const tubeEdgesRightPos = new THREE.LineSegments(new THREE.EdgesGeometry(tubeGeoRightPos), supportEdgeMat);
+    machineGroup.add(tubeEdgesRightPos);
+
+    // Nhánh dầm dọc sau (-Z: từ sát thành bồn đến -120.1mm)
+    const tubeGeoLeftNeg = createCutLongTubeGeo(-sqDistX_mid, zCutInner, false, Rmesh, sqGap, sqBeamW, sqBeamH, sqBeamT);
+    const tubeMeshLeftNeg = new THREE.Mesh(tubeGeoLeftNeg, supportTubeMat);
+    machineGroup.add(tubeMeshLeftNeg);
+    const tubeEdgesLeftNeg = new THREE.LineSegments(new THREE.EdgesGeometry(tubeGeoLeftNeg), supportEdgeMat);
+    machineGroup.add(tubeEdgesLeftNeg);
+
+    const tubeGeoRightNeg = createCutLongTubeGeo(sqDistX_mid, zCutInner, false, Rmesh, sqGap, sqBeamW, sqBeamH, sqBeamT);
+    const tubeMeshRightNeg = new THREE.Mesh(tubeGeoRightNeg, supportTubeMat);
+    machineGroup.add(tubeMeshRightNeg);
+    const tubeEdgesRightNeg = new THREE.LineSegments(new THREE.EdgesGeometry(tubeGeoRightNeg), supportEdgeMat);
+    machineGroup.add(tubeEdgesRightNeg);
+
+    // 4 Đường hàn TIG giáp mí liên kết dầm dọc với khung bệ vuông 24cm (khe hở 0.1mm tại Z = ±120mm)
+    const buttWeldGeo = new THREE.CylinderGeometry(0.0016, 0.0016, sqBeamW, 12);
+    buttWeldGeo.rotateZ(Math.PI / 2);
+    const buttWeldMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.92, roughness: 0.32 });
+    [
+      [-sqDistX_mid, funnelTopW / 2 + sqGap / 2],
+      [-sqDistX_mid, -funnelTopW / 2 - sqGap / 2],
+      [sqDistX_mid, funnelTopW / 2 + sqGap / 2],
+      [sqDistX_mid, -funnelTopW / 2 - sqGap / 2]
+    ].forEach(([wx, wz]) => {
+      const bWeld = new THREE.Mesh(buttWeldGeo, buttWeldMat);
+      bWeld.position.set(wx, -sqBeamH / 2, wz);
+      machineGroup.add(bWeld);
+    });
+
+    const tubeGeoLeft = tubeGeoLeftPos;
+    const tubeGeoRight = tubeGeoRightPos;
 
     // 2. Cặp thanh giằng dọc trung gian (cách thanh giữa lọt lòng 20cm, mặt trong tại X = ±320mm)
     const tubeGeoLeftInt = createBeveledHollowTubeGeo(-sqDistX_int, Rmesh, sqGap, sqBeamW, sqBeamH, sqBeamT);
@@ -1026,28 +1290,438 @@
       machineGroup.add(rimEdgeR);
     });
 
+    // ===================================================================
+    // 8. CỤM MOTOR GIẢM TỐC (MẶT BÍCH B5), TRỤC CỐT Ø38mm & CHỐT CLAVETTE 10mm (1cm)
+    // CÙNG CỤM CÁNH CÀO ĐẢO HẠT CÀ PHÊ (QUY CHUẨN CƠ KHÍ THỰC TẾ)
+    // ===================================================================
+    const motorScale = PARAMS.scale;
+    const shaftR = (38 / 2) * motorScale;          // 0.038 (Bán kính cốt 19mm -> Đường kính Ø38mm)
+    const shaftL = 220 * motorScale;               // 0.44 (Chiều dài cốt 220mm, từ y=-0.08 lên y=+0.14)
+    const keyW = 10 * motorScale;                  // 0.02 (Bản rộng chốt clavette 10mm = ĐÚNG 1CM)
+    const keyH = 8 * motorScale;                   // 0.016 (Chiều cao then 8mm theo chuẩn DIN 6885)
+    const keyL = 50 * motorScale;                  // 0.10 (Chiều dài chốt then 50mm)
+    const keyDepth = 5 * motorScale;               // 0.01 (Độ sâu rãnh then trên trục 5mm)
+
+    // --- A. KHỐI CỐ ĐỊNH: VỎ MOTOR GIẢM TỐC MẶT BÍCH B5 DƯỚI ĐÁY BỒN ---
+    const motorFixedGroup = new THREE.Group();
+
+    // Vật liệu vỏ motor: Gang xám kỹ thuật PBR
+    const motorCastMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      metalness: 0.70,
+      roughness: 0.40
+    });
+
+    // 1. TẤM SẮT VUÔNG 18cm (180x180mm) DÀY ĐÚNG 1cm (10mm) ĐẶT GIỮA MOTOR VÀ MẶT LƯỚI
+    // Khoét 1 lỗ tâm Ø40mm và khoan 4 lỗ bu-lông trùng khớp với motor
+    const plate18Size = 180 * PARAMS.scale; // 0.36 (180mm = 18cm < 20cm lọt lòng giữa 2 dầm)
+    const plate18T = 10 * PARAMS.scale;    // 0.02 (10mm = ĐÚNG 1CM DÀY)
+    const halfP18 = plate18Size / 2;       // 0.18 (90mm)
+    const flangeSquareSize = 0.32;         // 160mm (Bích motor 16cm)
+    const boltOffset = flangeSquareSize / 2 - 0.03; // 0.13 (cách tâm 65mm)
+
+    const plate18Shape = new THREE.Shape();
+    plate18Shape.moveTo(-halfP18, -halfP18);
+    plate18Shape.lineTo(halfP18, -halfP18);
+    plate18Shape.lineTo(halfP18, halfP18);
+    plate18Shape.lineTo(-halfP18, halfP18);
+    plate18Shape.closePath();
+
+    // Khoan lỗ tâm Ø40mm cho cốt Ø38mm đi qua
+    const p18CenterHole = new THREE.Path();
+    p18CenterHole.absarc(0, 0, 0.04, 0, Math.PI * 2, true);
+    plate18Shape.holes.push(p18CenterHole);
+
+    // Khoan 4 lỗ bu-lông Ø12mm tại 4 góc trùng khít với mặt bích motor
+    const boltHoleR = 0.012; // Ø12mm cho bu-lông M10
+    [[-boltOffset, -boltOffset], [boltOffset, -boltOffset], [boltOffset, boltOffset], [-boltOffset, boltOffset]].forEach(([bx, bz]) => {
+      const bHole = new THREE.Path();
+      bHole.absarc(bx, bz, boltHoleR, 0, Math.PI * 2, true);
+      plate18Shape.holes.push(bHole);
+    });
+
+    const plate18Geo = new THREE.ExtrudeGeometry(plate18Shape, { depth: plate18T, bevelEnabled: false, curveSegments: 36 });
+    plate18Geo.rotateX(Math.PI / 2);
+    plate18Geo.center();
+
+    const plate18Mat = new THREE.MeshStandardMaterial({
+      color: 0x475569, // Thép tấm SS400 cơ khí sắc nét
+      metalness: 0.88,
+      roughness: 0.28
+    });
+    const plate18Mesh = new THREE.Mesh(plate18Geo, plate18Mat);
+    plate18Mesh.position.set(0, -plate18T / 2, 0); // Nằm ngay sát mặt dưới của tôn lưới (từ y=0 đến y=-0.02)
+    motorFixedGroup.add(plate18Mesh);
+
+    const plate18EdgeGeo = new THREE.EdgesGeometry(plate18Geo);
+    const plate18EdgeMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 });
+    const plate18EdgeMesh = new THREE.LineSegments(plate18EdgeGeo, plate18EdgeMat);
+    plate18EdgeMesh.position.copy(plate18Mesh.position);
+    motorFixedGroup.add(plate18EdgeMesh);
+
+    // 2. ĐẾ MOTOR VUÔNG (160x160mm = 16cm) CHỈ DÀY ĐÚNG 2cm (20mm)
+    // Đục 1 lỗ tâm Ø40mm và 4 lỗ khoan bu-lông Ø12mm tại 4 góc
+    const flangeMeshH = 20 * PARAMS.scale; // 0.04 (Đúng 2cm = 20mm dày)
+    const halfF = flangeSquareSize / 2;    // 0.16 (80mm)
+
+    const flangeShape = new THREE.Shape();
+    flangeShape.moveTo(-halfF, -halfF);
+    flangeShape.lineTo(halfF, -halfF);
+    flangeShape.lineTo(halfF, halfF);
+    flangeShape.lineTo(-halfF, halfF);
+    flangeShape.closePath();
+
+    // Khoan lỗ tâm Ø40mm cho trục cốt Ø38mm đi qua
+    const fCenterHole = new THREE.Path();
+    fCenterHole.absarc(0, 0, 0.04, 0, Math.PI * 2, true);
+    flangeShape.holes.push(fCenterHole);
+
+    // Khoan 4 lỗ bu-lông Ø12mm tại 4 góc của đế motor vuông
+    [[-boltOffset, -boltOffset], [boltOffset, -boltOffset], [boltOffset, boltOffset], [-boltOffset, boltOffset]].forEach(([bx, bz]) => {
+      const bHole = new THREE.Path();
+      bHole.absarc(bx, bz, boltHoleR, 0, Math.PI * 2, true);
+      flangeShape.holes.push(bHole);
+    });
+
+    const flangeGeo = new THREE.ExtrudeGeometry(flangeShape, { depth: flangeMeshH, bevelEnabled: false, curveSegments: 36 });
+    flangeGeo.rotateX(Math.PI / 2);
+    flangeGeo.center();
+
+    const flangeMesh = new THREE.Mesh(flangeGeo, motorCastMat);
+    flangeMesh.position.set(0, -plate18T - flangeMeshH / 2, 0); // y = -0.04 (từ y=-0.02 xuống y=-0.06)
+    motorFixedGroup.add(flangeMesh);
+
+    const flangeEdgeGeo = new THREE.EdgesGeometry(flangeGeo);
+    const flangeEdgeMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 });
+    const flangeEdgeMesh = new THREE.LineSegments(flangeEdgeGeo, flangeEdgeMat);
+    flangeEdgeMesh.position.copy(flangeMesh.position);
+    motorFixedGroup.add(flangeEdgeMesh);
+
+    // 4 Bu-lông M10 bắt xuyên từ tấm sắt vuông 18cm qua 4 lỗ của đế motor vuông
+    const boltGeo = new THREE.CylinderGeometry(0.009, 0.009, 0.052, 16);
+    const nutGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.014, 6); // Đai ốc lục giác M10
+    const boltMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.15 });
+
+    [[-boltOffset, -boltOffset], [boltOffset, -boltOffset], [boltOffset, boltOffset], [-boltOffset, boltOffset]].forEach(([bx, bz]) => {
+      // Thân bu-lông
+      const bolt = new THREE.Mesh(boltGeo, boltMat);
+      bolt.position.set(bx, -0.038, bz);
+      motorFixedGroup.add(bolt);
+
+      // Đai ốc (tán) lục giác M10 áp chặt mặt dưới của đế motor vuông
+      const nut = new THREE.Mesh(nutGeo, boltMat);
+      nut.position.set(bx, -plate18T - flangeMeshH - 0.007, bz);
+      motorFixedGroup.add(nut);
+    });
+
+    // 3. CUỐN TRÒN NHỎ (CỔ NỐI TRÒN CHUYỂN TIẾP Ø105mm x cao 30mm)
+    const collarR = 0.105;                 // Bán kính 52.5mm (Đường kính Ø105mm nhỏ gọn)
+    const collarH = 30 * PARAMS.scale;    // 0.06 (Cao 30mm)
+    const collarGeo = new THREE.CylinderGeometry(collarR, collarR, collarH, 36);
+    const collarMesh = new THREE.Mesh(collarGeo, motorCastMat);
+    collarMesh.position.y = -plate18T - flangeMeshH - collarH / 2; // y = -0.09
+    motorFixedGroup.add(collarMesh);
+
+    // Gờ chỉ bo tròn chuyển tiếp ở cổ cuốn tròn nhỏ
+    const ringGeo = new THREE.TorusGeometry(collarR, 0.006, 12, 36);
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.8, roughness: 0.3 });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.rotation.x = Math.PI / 2;
+    ringMesh.position.set(0, -plate18T - flangeMeshH - collarH / 2, 0);
+    motorFixedGroup.add(ringMesh);
+
+    // 4. THÂN MÁY MOTOR TRÒN (Ø135mm x dài 220mm, gắn liền ngay dưới cuốn tròn nhỏ)
+    const motorRadius = 0.135;             // Bán kính 67.5mm (Ø135mm)
+    const motorLen = 220 * PARAMS.scale;  // 0.44 (220mm)
+    const motorBodyGeo = new THREE.CylinderGeometry(motorRadius, motorRadius, motorLen, 36);
+    const motorBodyMesh = new THREE.Mesh(motorBodyGeo, motorCastMat);
+    const motorCenterY = -plate18T - flangeMeshH - collarH - motorLen / 2; // y = -0.34
+    motorBodyMesh.position.y = motorCenterY;
+    motorFixedGroup.add(motorBodyMesh);
+
+    // 16 Cánh gân tản nhiệt dọc quanh thân máy motor tròn
+    for (let f = 0; f < 16; f++) {
+      const angle = (f / 16) * Math.PI * 2;
+      const finGeo = new THREE.BoxGeometry(0.010, motorLen * 0.90, 0.025);
+      const finMesh = new THREE.Mesh(finGeo, motorCastMat);
+      finMesh.position.set(Math.cos(angle) * (motorRadius + 0.004), motorCenterY, Math.sin(angle) * (motorRadius + 0.004));
+      finMesh.rotation.y = -angle;
+      motorFixedGroup.add(finMesh);
+    }
+
+    // Hộp cực điện bên sườn thân máy tròn
+    const termGeo = new THREE.BoxGeometry(0.08, 0.11, 0.12);
+    const termMesh = new THREE.Mesh(termGeo, motorCastMat);
+    termMesh.position.set(motorRadius + 0.040, motorCenterY, 0);
+    motorFixedGroup.add(termMesh);
+
+    // 5. ĐÍT MOTOR TRÒN (NẮP CHỤP QUẠT GIÓ TRÒN CÓ VÁT MÉP ĐÁY)
+    const fanCoverH = 50 * PARAMS.scale; // 0.10 (50mm)
+    const fanCoverGeo = new THREE.CylinderGeometry(motorRadius, motorRadius * 0.92, fanCoverH, 36);
+    const fanCoverMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      metalness: 0.65,
+      roughness: 0.35
+    });
+    const fanCoverMesh = new THREE.Mesh(fanCoverGeo, fanCoverMat);
+    fanCoverMesh.position.y = motorCenterY - motorLen / 2 - fanCoverH / 2; // y = -0.61
+    motorFixedGroup.add(fanCoverMesh);
+
+    machineGroup.add(motorFixedGroup);
+
+    // --- B. TRỤC CỐT MOTOR Ø38mm & CHỐT CLAVETTE (LUQUOT) 10mm (1cm) ---
+    // 1. Trục cốt chính Ø38mm (Thép C45 tiện bóng xuyên qua tâm lỗ Ø40mm của đáy bồn)
+    const shaftGeo = new THREE.CylinderGeometry(shaftR, shaftR, shaftL, 36);
+    const shaftMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      metalness: 0.95,
+      roughness: 0.15
+    });
+    const shaftMesh = new THREE.Mesh(shaftGeo, shaftMat);
+    shaftMesh.position.y = 0.03; // Trải từ y=-0.08 lên y=+0.14
+    motorFixedGroup.add(shaftMesh);
+
+    // 2. Rãnh then (Keyway) phay phẳng chìm 5mm vào trục cốt
+    const keywayGeo = new THREE.BoxGeometry(keyW, keyL, keyDepth * 1.1);
+    const keywayMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.9, roughness: 0.4 });
+    const keywayMesh = new THREE.Mesh(keywayGeo, keywayMat);
+    keywayMesh.position.set(0, 0.06, shaftR - keyDepth / 2);
+    motorFixedGroup.add(keywayMesh);
+
+    // 3. CHỐT LUQUOT (CHỐT CLAVETTE / THEN BẰNG DIN 6885) DÀY ĐÚNG 1CM (10mm)
+    // Quy chuẩn: Rộng 10mm (1cm), Cao 8mm, Dài 50mm, 2 đầu bo tròn
+    const keyGeo = new THREE.BoxGeometry(keyW, keyL, keyH);
+    const keyMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b, // Màu thép mạ nhiệt đồng ánh kim cực nét
+      metalness: 0.88,
+      roughness: 0.22
+    });
+    const keyMesh = new THREE.Mesh(keyGeo, keyMat);
+    keyMesh.position.set(0, 0.06, shaftR - keyDepth + keyH / 2);
+    motorFixedGroup.add(keyMesh);
+
+    // Đường viền nét kỹ thuật trắng sắc cạnh cho Chốt Clavette
+    const keyEdgeGeo = new THREE.EdgesGeometry(keyGeo);
+    const keyEdgeMat = new THREE.LineBasicMaterial({ color: 0xffffff, linewidth: 2 });
+    const keyEdgeLine = new THREE.LineSegments(keyEdgeGeo, keyEdgeMat);
+    keyEdgeLine.position.copy(keyMesh.position);
+    motorFixedGroup.add(keyEdgeLine);
+
+    machineGroup.add(motorFixedGroup);
+
+    // ===================================================================
+    // 6. PHỄU THÁP HÌNH THANG (CHÓP CỤT 4 CẠNH) TREO DƯỚI ĐÁY BỒN BỌC MOTOR
+    // KIÊM BỆ ĐỠ CHÂN MÁY: VUÔNG TRÊN 24cm (240mm), VUÔNG DƯỚI 48cm (480mm), CAO 30cm (300mm)
+    // TẠO THÀNH BỞI 4 TẤM INOX HÌNH THANG DÀY 1.5mm
+    // ===================================================================
+    // funnelTopW = 240 * PARAMS.scale (đã khai báo ở phần khung bệ phía trên)
+    const funnelBotW = 480 * PARAMS.scale; // 0.96 (480mm = 48cm)
+    const funnelH = 300 * PARAMS.scale;    // 0.60 (300mm = 30cm)
+    const funnelT = 1.5 * PARAMS.scale;    // 0.003 (1.5mm inox)
+
+    const funnelGroup = new THREE.Group();
+    funnelGroup.name = "funnelTower";
+    // Dời chiều cao xuống -2cm (-20mm), cách mặt đáy thanh hộp inox vuông 2cm đúng 0.1mm khe hở hàn quy chuẩn
+    const funnelOffsetY = -(20 + 0.1) * PARAMS.scale; // -20.1mm (y = -0.0402)
+    funnelGroup.position.set(0, funnelOffsetY, 0);
+
+    // Chiều cao xiên của từng tấm hình thang: h_slant = sqrt(H^2 + ((W2-W1)/2)^2)
+    const halfDelta = (funnelBotW - funnelTopW) / 2; // 0.24 (120mm)
+    const funnelSlantH = Math.sqrt(funnelH * funnelH + halfDelta * halfDelta); // 0.6462 (323.1mm)
+    const funnelSlopeAngle = Math.atan2(halfDelta, funnelH); // ~21.8 độ (0.3805 rad)
+    const funnelMidR = (funnelTopW + funnelBotW) / 4; // 0.36 (360mm)
+
+    // Tạo hình thang 2D cho 1 tấm phôi inox 1.5mm
+    const trapShape = new THREE.Shape();
+    trapShape.moveTo(-funnelTopW / 2, funnelSlantH / 2);
+    trapShape.lineTo(funnelTopW / 2, funnelSlantH / 2);
+    trapShape.lineTo(funnelBotW / 2, -funnelSlantH / 2);
+    trapShape.lineTo(-funnelBotW / 2, -funnelSlantH / 2);
+    trapShape.closePath();
+
+    const trapGeo = new THREE.ExtrudeGeometry(trapShape, {
+      depth: funnelT,
+      bevelEnabled: false
+    });
+    trapGeo.center();
+
+    const towerMat = new THREE.MeshStandardMaterial({
+      color: 0xd1d5db, // Inox 304 sáng bóng
+      metalness: 0.92,
+      roughness: 0.20,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85
+    });
+
+    const towerEdgeMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 });
+    const trapEdgeGeo = new THREE.EdgesGeometry(trapGeo);
+
+    // 4 Tấm Inox hình thang ghép 4 mặt (Trước, Sau, Phải, Trái) quanh trục Y
+    [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach(angleY => {
+      const faceGroup = new THREE.Group();
+      faceGroup.position.set(0, -funnelH / 2, 0);
+      faceGroup.rotation.y = angleY;
+
+      const trapMesh = new THREE.Mesh(trapGeo, towerMat);
+      trapMesh.position.set(0, 0, funnelMidR);
+      trapMesh.rotation.x = -funnelSlopeAngle; // Đảo đúng chiều: nghiêng xòe ra đáy dưới 48cm, thu đỉnh 24cm
+      faceGroup.add(trapMesh);
+
+      const trapEdgeMesh = new THREE.LineSegments(trapEdgeGeo, towerEdgeMat);
+      trapEdgeMesh.position.copy(trapMesh.position);
+      trapEdgeMesh.rotation.copy(trapMesh.rotation);
+      faceGroup.add(trapEdgeMesh);
+
+      funnelGroup.add(faceGroup);
+    });
+
+    // 4 Đường hàn TIG giáp mí liên kết 4 cạnh vát nghiêng với khe hở 0.1mm quy chuẩn
+    const ridgeL = Math.sqrt(funnelH * funnelH + 2 * halfDelta * halfDelta); // 0.6893 (344.7mm)
+    const ridgeWeldGeo = new THREE.CylinderGeometry(0.002, 0.002, ridgeL, 12);
+    const ridgeWeldMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.90, roughness: 0.35 });
+
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sz]) => {
+      const topPt = new THREE.Vector3(sx * funnelTopW / 2, 0, sz * funnelTopW / 2);
+      const botPt = new THREE.Vector3(sx * funnelBotW / 2, -funnelH, sz * funnelBotW / 2);
+      const midPt = new THREE.Vector3().addVectors(topPt, botPt).multiplyScalar(0.5);
+
+      const weldMesh = new THREE.Mesh(ridgeWeldGeo, ridgeWeldMat);
+      weldMesh.position.copy(midPt);
+
+      // Định hướng góc xoay xiên theo đường chéo
+      const dir = new THREE.Vector3().subVectors(botPt, topPt).normalize();
+      const up = new THREE.Vector3(0, 1, 0);
+      weldMesh.quaternion.setFromUnitVectors(up, dir);
+
+      funnelGroup.add(weldMesh);
+    });
+
+    machineGroup.add(funnelGroup);
+
     scene.add(machineGroup);
 
     // ==========================================
-    // NHÓM 2A: PHÔI TẤM INOX VÀNG PHẲNG XẢ BĂNG
+    // NHÓM 2A: PHÔI TẤM INOX NGUYÊN BẢN NHÀ MÁY DÀI 12m x RỘNG 125.5cm x DÀY 1.2mm
+    // VÀ CÁC ĐƯỜNG CẮT LASER (XẺ VỎ BỒN, 4 TẤM HÌNH THANG, PHÔI DƯ)
     // ==========================================
     const detailGoldGroup = new THREE.Group();
-    const goldFlatW_scene = PARAMS.goldFlatW * PARAMS.scale;
-    const goldFlatL_scene = PARAMS.goldFlatL * PARAMS.scale;
-    const goldFlatT_scene = PARAMS.wallThickness * PARAMS.scale;
 
-    const goldFlatGeo = new THREE.BoxGeometry(goldFlatW_scene, goldFlatT_scene, goldFlatL_scene);
-    const goldFlatMesh = new THREE.Mesh(goldFlatGeo, goldMaterial);
-    detailGoldGroup.add(goldFlatMesh);
+    const plate12L_mm = 12000;
+    const plate12W_mm = 1255;
+    const plate12T_mm = 1.2;
 
-    detailGoldGroup.visible = false;
-    scene.add(detailGoldGroup);
+    const plate12L = plate12L_mm * PARAMS.scale; // 24.0 units
+    const plate12W = plate12W_mm * PARAMS.scale; // 2.51 units
+    const plate12T = plate12T_mm * PARAMS.scale; // 0.0024 units
+
+    // Tấm phôi nguyên bản nhà máy (Inox 304 sáng bóng cán nguội)
+    const plate12Mat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      metalness: 0.94,
+      roughness: 0.18,
+      side: THREE.DoubleSide
+    });
+    const plate12Geo = new THREE.BoxGeometry(plate12W, plate12T, plate12L);
+    const plate12Mesh = new THREE.Mesh(plate12Geo, plate12Mat);
+    plate12Mesh.position.set(0, plate12T / 2, 0);
+    detailGoldGroup.add(plate12Mesh);
+
+    // Viền khung ngoài của tấm phôi nguyên bản
+    const plate12EdgeGeo = new THREE.EdgesGeometry(plate12Geo);
+    const plate12EdgeMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 });
+    const plate12EdgeMesh = new THREE.LineSegments(plate12EdgeGeo, plate12EdgeMat);
+    plate12EdgeMesh.position.copy(plate12Mesh.position);
+    detailGoldGroup.add(plate12EdgeMesh);
+
+    // NHÓM ĐƯỜNG CẮT LASER & NHÃN KÍCH THƯỚC (BẬT/TẮT ĐỘNG)
+    const laser12Group = new THREE.Group();
+    detailGoldGroup.add(laser12Group);
+
+    const laserLineY = plate12T + 0.003;
+    const zStart = -plate12L / 2; // -12.0 units (Điểm đầu 0m)
+    const xLeft = -plate12W / 2;  // -1.255 units
+    const xRight = plate12W / 2;   // +1.255 units
+
+    const laserCutMat = new THREE.LineBasicMaterial({ color: 0xef4444, linewidth: 3 });  // Đỏ rực tia laser cắt đứt
+    const laserSplitMat = new THREE.LineBasicMaterial({ color: 0x06b6d4, linewidth: 2 });// Cyan đường xẻ dọc giữa
+    const laserDimMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, linewidth: 1.5 }); // Vàng hổ phách thước đo
+
+    // 1. ĐƯỜNG CẮT VỎ BỒN (Dài 4712.4mm, xẻ đôi thành 2 tấm rộng 625mm)
+    const tankL = 4712.4 * PARAMS.scale; // 9.4248 units
+    const zTankEnd = zStart + tankL;     // -2.5752 units
+
+    // Đường xẻ laser dọc giữa chia đôi khổ 1255mm thành 2 tấm vỏ bồn 625mm
+    const splitGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, laserLineY, zStart),
+      new THREE.Vector3(0, laserLineY, zTankEnd)
+    ]);
+    laser12Group.add(new THREE.Line(splitGeo, laserSplitMat));
+
+    // Đường cắt laser đứt ngang tại cuối tấm vỏ bồn (4712.4mm)
+    const tankCutEndGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(xLeft, laserLineY, zTankEnd),
+      new THREE.Vector3(xRight, laserLineY, zTankEnd)
+    ]);
+    laser12Group.add(new THREE.Line(tankCutEndGeo, laserCutMat));
+
+    // 2. VÙNG CẮT 4 TẤM HÌNH THANG PHỄU THÁP (24x48cm)
+    // Xếp lồng 2x2 so le đối đỉnh chuẩn xưởng (khe hở cắt laser 10mm, cách mép vỏ bồn 50mm)
+    const gapX = 10 * PARAMS.scale; // 10mm khe hở song song giữa 2 cạnh xiên
+    const shiftX = (funnelTopW + funnelBotW) / 4 + gapX / 2; // 185mm (0.37 units)
+    const gapZ = 20 * PARAMS.scale; // 20mm khe hở giữa 2 hàng
+    const zRow1 = zTankEnd + (50 * PARAMS.scale) + (funnelSlantH / 2);
+    const zRow2 = zRow1 + funnelSlantH + gapZ;
+
+    const trapPositions = [
+      { x: -shiftX, z: zRow1, rotY: 0 },
+      { x:  shiftX, z: zRow1, rotY: Math.PI },
+      { x: -shiftX, z: zRow2, rotY: 0 },
+      { x:  shiftX, z: zRow2, rotY: Math.PI }
+    ];
+
+    trapPositions.forEach((pos) => {
+      const tGeo = new THREE.ShapeGeometry(trapShape);
+      tGeo.rotateX(Math.PI / 2);
+      const tEdgeGeo = new THREE.EdgesGeometry(tGeo);
+      const tEdgeMesh = new THREE.LineSegments(tEdgeGeo, laserCutMat);
+      if (pos.rotY) tEdgeMesh.rotation.y = pos.rotY;
+      tEdgeMesh.position.set(pos.x, laserLineY, pos.z);
+      laser12Group.add(tEdgeMesh);
+    });
+
+    // Đường cắt laser ngang cuối phần phễu tháp (kết thúc vùng cắt gia công, cách 50mm)
+    const zTrapEnd = zRow2 + (funnelSlantH / 2) + (50 * PARAMS.scale);
+    const trapCutEndGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(xLeft, laserLineY, zTrapEnd),
+      new THREE.Vector3(xRight, laserLineY, zTrapEnd)
+    ]);
+    laser12Group.add(new THREE.Line(trapCutEndGeo, laserCutMat));
+
+    // 3. THƯỚC ĐO CỰ THƯƠNG MẠI 12 MÉT (Vạch cữ mỗi 1000mm)
+    const rulerX = xRight + 0.12;
+    for (let meter = 0; meter <= 12; meter++) {
+      const zMeter = zStart + (meter * 1000 * PARAMS.scale);
+      // Vạch cữ ngang
+      const tickGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(xRight, laserLineY, zMeter),
+        new THREE.Vector3(rulerX, laserLineY, zMeter)
+      ]);
+      laser12Group.add(new THREE.Line(tickGeo, laserDimMat));
+    }
+    // Đường chạy dọc thước đo
+    const rulerLineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(rulerX, laserLineY, zStart),
+      new THREE.Vector3(rulerX, laserLineY, zStart + plate12L)
+    ]);
+    laser12Group.add(new THREE.Line(rulerLineGeo, laserDimMat));
 
     // ==========================================
     // NHÓM 2B: 1 TẤM INOX ĐỤC LỖ DÀI (1000 x 3000mm)
     // CHỨA 2 MIẾNG ĐỘNG (INTERACTIVE DRAGGABLE & ROTATABLE)
     // ==========================================
     const detailMeshGroup = new THREE.Group();
+    detailMeshGroup.position.set(-2.8, 0, -3.0);
 
     const longPlateGeo = new THREE.BoxGeometry(longW_scene, longT_scene, longL_scene);
     const lpPos = longPlateGeo.attributes.position;
@@ -1275,20 +1949,23 @@
     jpWeld.position.set(0.5, longT_scene / 2 + 0.004, 0);
     joinPreviewGroup.add(jpWeld);
 
-    // 4. Cặp thanh giằng dọc giữa (lọt lòng 20cm kẹp giữa lỗ tâm Ø40mm)
-    const jpTubeLeft = new THREE.Mesh(tubeGeoLeft, supportTubeMat);
-    jpTubeLeft.position.y = longT_scene / 2 + 0.002;
-    joinPreviewGroup.add(jpTubeLeft);
-    const jpEdgesLeft = new THREE.LineSegments(new THREE.EdgesGeometry(tubeGeoLeft), supportEdgeMat);
-    jpEdgesLeft.position.y = longT_scene / 2 + 0.002;
-    joinPreviewGroup.add(jpEdgesLeft);
-
-    const jpTubeRight = new THREE.Mesh(tubeGeoRight, supportTubeMat);
-    jpTubeRight.position.y = longT_scene / 2 + 0.002;
-    joinPreviewGroup.add(jpTubeRight);
-    const jpEdgesRight = new THREE.LineSegments(new THREE.EdgesGeometry(tubeGeoRight), supportEdgeMat);
-    jpEdgesRight.position.y = longT_scene / 2 + 0.002;
-    joinPreviewGroup.add(jpEdgesRight);
+    // 4. Khung bệ giữa 24cm và các nhánh dầm dọc giữa cắt mép khung
+    [frameSideGeo, tubeGeoLeftPos, tubeGeoLeftNeg].forEach(geo => {
+      const m = new THREE.Mesh(geo, supportTubeMat);
+      m.position.set(-sqDistX_mid, longT_scene / 2 + 0.002, 0);
+      joinPreviewGroup.add(m);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), supportEdgeMat);
+      e.position.copy(m.position);
+      joinPreviewGroup.add(e);
+    });
+    [frameSideGeo, tubeGeoRightPos, tubeGeoRightNeg].forEach(geo => {
+      const m = new THREE.Mesh(geo, supportTubeMat);
+      m.position.set(sqDistX_mid, longT_scene / 2 + 0.002, 0);
+      joinPreviewGroup.add(m);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), supportEdgeMat);
+      e.position.copy(m.position);
+      joinPreviewGroup.add(e);
+    });
 
     // Cặp thanh giằng dọc trung gian (cách thanh giữa lọt lòng 20cm, mặt trong tại X = ±320mm)
     const jpTubeLeftInt = new THREE.Mesh(tubeGeoLeftInt, supportTubeMat);
@@ -1391,13 +2068,11 @@
     joinPreviewGroup.visible = false;
     detailMeshGroup.add(joinPreviewGroup);
 
-    detailMeshGroup.visible = false;
-    scene.add(detailMeshGroup);
-
     // ==========================================
     // NHÓM 2C: HỘP INOX VUÔNG 2CM RỖNG RUỘT (20 x 20 x 1.0mm, DÀI 20M)
     // ==========================================
     const detailSquareGroup = new THREE.Group();
+    detailSquareGroup.position.set(2.0, 0, 0);
 
     const sqOut = PARAMS.squareSize * PARAMS.scale;      // 20mm = 0.04 units
     const sqThick = PARAMS.squareWall * PARAMS.scale;    // 1.0mm = 0.002 units
@@ -1454,20 +2129,23 @@
       detailSquareGroup.add(markerLine);
     }
 
-    // 2 thanh dọc giữa cắt thực tế (L = 1484.4mm, lọt lòng 20cm kẹp giữa lỗ Ø40mm, gọt xéo 2 đầu khe hở 0.1mm)
-    const cutPieceLeftMid = new THREE.Mesh(tubeGeoLeft, supportTubeMat);
-    cutPieceLeftMid.position.set(-sqDistX_mid, halfOut + 0.05, 0);
-    detailSquareGroup.add(cutPieceLeftMid);
-    const cutEdgesLeftMid = new THREE.LineSegments(new THREE.EdgesGeometry(tubeGeoLeft), supportEdgeMat);
-    cutEdgesLeftMid.position.set(-sqDistX_mid, halfOut + 0.05, 0);
-    detailSquareGroup.add(cutEdgesLeftMid);
-
-    const cutPieceRightMid = new THREE.Mesh(tubeGeoRight, supportTubeMat);
-    cutPieceRightMid.position.set(sqDistX_mid, halfOut + 0.05, 0);
-    detailSquareGroup.add(cutPieceRightMid);
-    const cutEdgesRightMid = new THREE.LineSegments(new THREE.EdgesGeometry(tubeGeoRight), supportEdgeMat);
-    cutEdgesRightMid.position.set(sqDistX_mid, halfOut + 0.05, 0);
-    detailSquareGroup.add(cutEdgesRightMid);
+    // 2 thanh dọc giữa cắt thực tế: cắt đứt tại mép khung bệ 24cm (hở 0.1mm)
+    [frameSideGeo, tubeGeoLeftPos, tubeGeoLeftNeg].forEach(geo => {
+      const cutP = new THREE.Mesh(geo, supportTubeMat);
+      cutP.position.set(-sqDistX_mid, halfOut + 0.05, 0);
+      detailSquareGroup.add(cutP);
+      const cutE = new THREE.LineSegments(new THREE.EdgesGeometry(geo), supportEdgeMat);
+      cutE.position.copy(cutP.position);
+      detailSquareGroup.add(cutE);
+    });
+    [frameSideGeo, tubeGeoRightPos, tubeGeoRightNeg].forEach(geo => {
+      const cutP = new THREE.Mesh(geo, supportTubeMat);
+      cutP.position.set(sqDistX_mid, halfOut + 0.05, 0);
+      detailSquareGroup.add(cutP);
+      const cutE = new THREE.LineSegments(new THREE.EdgesGeometry(geo), supportEdgeMat);
+      cutE.position.copy(cutP.position);
+      detailSquareGroup.add(cutE);
+    });
 
     // 2 thanh dọc trung gian cắt thực tế (L = 1354.2mm, cách thanh giữa lọt lòng 20cm, gọt xéo 2 đầu khe hở 0.1mm)
     const cutPieceLeftInt = new THREE.Mesh(tubeGeoLeftInt, supportTubeMat);
@@ -1566,41 +2244,138 @@
       detailSquareGroup.add(cutRimEdgeR);
     });
 
-    // Lưới mặt bằng tham chiếu tỷ lệ dài 20m
-    const sqGrid = new THREE.GridHelper(sqL + 4, 40, 0x334155, 0x1e293b);
-    sqGrid.position.set(0, 0, 0);
-    detailSquareGroup.add(sqGrid);
+    detailSquareGroup.visible = true;
 
-    detailSquareGroup.visible = false;
-    scene.add(detailSquareGroup);
+    // ==========================================
+    // CÂY ỐNG INOX TRÒN Ø30mm DÀY 1.2mm XUẤT XƯỞNG (DÀI 6m - RỖNG RUỘT)
+    // ==========================================
+    const detailPipeGroup = new THREE.Group();
+    detailPipeGroup.position.set(2.6, 0, -3.0);
 
-    // --- 5. LOGIC CHUYỂN ĐỔI TAB & PANEL ---
+    const pipeLengthMm = 6000;
+    const pipeOuterDiaMm = 30;
+    const pipeWallThickMm = 1.2;
+    const pipeInnerDiaMm = pipeOuterDiaMm - 2 * pipeWallThickMm; // 27.6mm
+
+    const pipeL = pipeLengthMm * PARAMS.scale; // 12.0 units
+    const pipeR_out = (pipeOuterDiaMm / 2) * PARAMS.scale; // 0.03 units
+    const pipeR_in = (pipeInnerDiaMm / 2) * PARAMS.scale;  // 0.0276 units
+
+    // Biên dạng tiết diện tròn rỗng ruột (Vỏ ngoài Ø30mm, lòng trong Ø27.6mm)
+    const pipeShape = new THREE.Shape();
+    pipeShape.absarc(0, 0, pipeR_out, 0, Math.PI * 2, false);
+    const pipeHole = new THREE.Path();
+    pipeHole.absarc(0, 0, pipeR_in, 0, Math.PI * 2, true);
+    pipeShape.holes.push(pipeHole);
+
+    // Extrude thành ống tròn rỗng ruột dài 6m
+    const pipeGeo = new THREE.ExtrudeGeometry(pipeShape, {
+      depth: pipeL,
+      bevelEnabled: false,
+      curveSegments: 64
+    });
+    pipeGeo.center(); // Căn giữa theo trục Z
+
+    const pipeMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      metalness: 0.95,
+      roughness: 0.16,
+      side: THREE.DoubleSide
+    });
+    const pipeMesh = new THREE.Mesh(pipeGeo, pipeMat);
+    pipeMesh.position.set(0, pipeR_out + 0.02, 0);
+    detailPipeGroup.add(pipeMesh);
+
+    // Viền tròn cyan nổi bật tại 2 đầu ống (thể hiện chuẩn độ dày thành 1.2mm)
+    const pipeEdgeMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 });
+    [-pipeL / 2, pipeL / 2].forEach(zEnd => {
+      [pipeR_out, pipeR_in].forEach(r => {
+        const pts = [];
+        for (let i = 0; i <= 64; i++) {
+          const theta = (i / 64) * Math.PI * 2;
+          pts.push(new THREE.Vector3(Math.cos(theta) * r, Math.sin(theta) * r + pipeR_out + 0.02, zEnd));
+        }
+        const cGeo = new THREE.BufferGeometry().setFromPoints(pts);
+        detailPipeGroup.add(new THREE.Line(cGeo, pipeEdgeMat));
+      });
+    });
+
+    // Vạch cữ chia mét (Thước đo khoảng cách mỗi 1000mm = 1m dọc thân ống)
+    const markerPipeMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, linewidth: 2 });
+    for (let meter = 0; meter <= 6; meter++) {
+      const zMeter = (-pipeL / 2) + (meter * 1000 * PARAMS.scale);
+
+      // Vòng cữ quanh thân ống
+      const ringPts = [];
+      for (let i = 0; i <= 64; i++) {
+        const theta = (i / 64) * Math.PI * 2;
+        ringPts.push(new THREE.Vector3(Math.cos(theta) * (pipeR_out + 0.001), Math.sin(theta) * (pipeR_out + 0.001) + pipeR_out + 0.02, zMeter));
+      }
+      detailPipeGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ringPts), markerPipeMat));
+
+      // Vạch thước chiếu sang ngang
+      const tickGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(pipeR_out + 0.001, pipeR_out + 0.02, zMeter),
+        new THREE.Vector3(pipeR_out + 0.06, pipeR_out + 0.02, zMeter)
+      ]);
+      detailPipeGroup.add(new THREE.Line(tickGeo, markerPipeMat));
+    }
+
+    // Đường thước đo chạy dọc song song thân ống từ 0m -> 6m
+    const rulerGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(pipeR_out + 0.06, pipeR_out + 0.02, -pipeL / 2),
+      new THREE.Vector3(pipeR_out + 0.06, pipeR_out + 0.02, pipeL / 2)
+    ]);
+    detailPipeGroup.add(new THREE.Line(rulerGeo, markerPipeMat));
+
+    detailPipeGroup.visible = true;
+
+    // ==========================================
+    // TỔNG KHO 4 VẬT TƯ PHÔI NGUYÊN BẢN NHÀ MÁY
+    // Gom cả 4 vật tư vào một group tổng
+    // ==========================================
+    const materialsGroup = new THREE.Group();
+    detailGoldGroup.visible = true;
+    detailMeshGroup.visible = true;
+    detailSquareGroup.visible = true;
+    detailPipeGroup.visible = true;
+
+    materialsGroup.add(detailGoldGroup);
+    materialsGroup.add(detailMeshGroup);
+    materialsGroup.add(detailSquareGroup);
+    materialsGroup.add(detailPipeGroup);
+
+    // Lưới sàn mặt bằng tổng kho
+    const materialsGrid = new THREE.GridHelper(44.0, 44, 0x334155, 0x1e293b);
+    materialsGrid.position.set(0, 0, 0);
+    materialsGroup.add(materialsGrid);
+
+    materialsGroup.visible = false;
+    scene.add(materialsGroup);
+
+    // ==========================================
+    // LOGIC CHUYỂN ĐỔI 2 TAB CHÍNH
+    // ==========================================
     let currentMainTab = "machine";
-    let currentDetailItem = "gold";
-    let joinPreviewActive = false;
 
     window.switchMainTab = function(tab) {
       currentMainTab = tab;
       const btnMachine = document.getElementById("tab-machine");
       const btnDetail = document.getElementById("tab-detail");
-      const subNav = document.getElementById("sub-nav");
-      const actionNav = document.getElementById("action-nav");
+      const machineNav = document.getElementById("machine-nav");
       const badgeTitle = document.getElementById("badge-title");
       const badgeSpec = document.getElementById("badge-spec");
 
       if (tab === "machine") {
         btnMachine.classList.add("active");
         btnDetail.classList.remove("active");
-        subNav.style.display = "none";
-        actionNav.style.display = "none";
+        if (machineNav) machineNav.style.display = "flex";
 
         machineGroup.visible = true;
-        detailGoldGroup.visible = false;
-        detailMeshGroup.visible = false;
-        detailSquareGroup.visible = false;
+        materialsGroup.visible = false;
 
-        badgeTitle.innerText = "Cụm Máy Bồn Làm Mát";
-        badgeSpec.innerText = "Ø1500 x 625 x 1.0mm";
+        badgeTitle.innerText = "1. Cụm Máy (Bồn Hoàn Chỉnh)";
+        badgeSpec.innerText = "Ø1500 x 625mm | 2 Vành Ống Tròn Ø30x1.2mm Bụng Chạm Mép Đỉnh & Đáy (Cách 0.1mm) | Phễu Tháp 24-48-30cm | Motor Cốt Ø38mm";
 
         camera.up.set(0, 1, 0);
         controls.enableRotate = true;
@@ -1610,88 +2385,17 @@
       } else {
         btnDetail.classList.add("active");
         btnMachine.classList.remove("active");
-        subNav.style.display = "flex";
+        if (machineNav) machineNav.style.display = "none";
 
         machineGroup.visible = false;
-        switchDetailItem(currentDetailItem);
-      }
-    };
+        materialsGroup.visible = true;
 
-    window.switchDetailItem = function(item) {
-      currentDetailItem = item;
-      const btnGold = document.getElementById("sub-gold");
-      const btnMesh = document.getElementById("sub-mesh");
-      const btnSquare = document.getElementById("sub-square");
-      const actionNav = document.getElementById("action-nav");
-      const badgeTitle = document.getElementById("badge-title");
-      const badgeSpec = document.getElementById("badge-spec");
-
-      if (btnGold) btnGold.classList.toggle("active", item === "gold");
-      if (btnMesh) btnMesh.classList.toggle("active", item === "mesh");
-      if (btnSquare) btnSquare.classList.toggle("active", item === "square");
-
-      detailGoldGroup.visible = (item === "gold");
-      detailMeshGroup.visible = (item === "mesh");
-      detailSquareGroup.visible = (item === "square");
-
-      if (item === "gold") {
-        actionNav.style.display = "none";
-
-        badgeTitle.innerText = "Phôi Tấm Inox Vàng (Vỏ Bồn)";
-        badgeSpec.innerText = "4712 x 625 x 1.0mm (Khổ cuộn 125cm xẻ đôi)";
+        badgeTitle.innerText = "2. Tổng Kho 4 Vật Tư Phôi Nhà Máy";
+        badgeSpec.innerText = "1. Tấm Cuộn 12m x 125.5cm x 1.2mm | 2. Tấm Lưới 3m x 1m x 1.2mm | 3. Hộp Vuông 20m x 2cm | 4. Ống Tròn 6m x Ø3cm";
 
         camera.up.set(0, 1, 0);
         controls.enableRotate = true;
-        camera.position.set(0, 4.0, 5.0);
-        controls.target.set(0, 0, 0);
-        controls.update();
-      } else if (item === "mesh") {
-        actionNav.style.display = "flex";
-
-        badgeTitle.innerText = "Tấm Inox Lưới Đục Lỗ (1000 x 3000mm)";
-        badgeSpec.innerText = "Xếp phôi chuẩn xưởng: Miếng 1000mm + Miếng 500mm | Dư 423mm phôi nguyên";
-
-        controls.target.set(0, 0, 0);
-        camera.position.set(0, 6.2, 0.0001);
-        camera.up.set(0, 0, -1);
-        controls.update();
-      } else if (item === "square") {
-        actionNav.style.display = "none";
-
-        badgeTitle.innerText = "Hộp Inox Vuông Ngoài Tiệm (Rỗng Ruột)";
-        badgeSpec.innerText = "Khổ 20m phôi nguyên | Cắt: 6 cây dọc (1484mm, 1354mm, 1038mm) + 32 cây ngang 199.8mm + 6 thanh giằng cánh cung (190mm, 163mm) | Tổng cắt: 15.18m | Dư: 4.82m";
-
-        camera.up.set(0, 1, 0);
-        controls.enableRotate = true;
-        camera.position.set(1.8, 1.4, 3.6);
-        controls.target.set(0, halfOut + 0.03, 0);
-        controls.update();
-      }
-    };
-
-    window.toggleJoinPreview = function() {
-      joinPreviewActive = !joinPreviewActive;
-      const btn = document.getElementById("btn-toggle-join");
-      btn.classList.toggle("active", joinPreviewActive);
-
-      if (joinPreviewActive) {
-        longPlateMesh.visible = false;
-        nestingGroup.visible = false;
-        joinPreviewGroup.visible = true;
-        btn.innerText = "↩ Quay Lại Tấm Phôi Xếp Lưới";
-
-        camera.up.set(0, 0, -1);
-        camera.position.set(0, 3.8, 0.0001);
-        controls.target.set(0, 0, 0);
-        controls.update();
-      } else {
-        longPlateMesh.visible = true;
-        nestingGroup.visible = true;
-        joinPreviewGroup.visible = false;
-        btn.innerText = "🔗 Xem Ghép 2 Tấm Tròn (Ø1500mm)";
-
-        camera.up.set(0, 0, -1);
-        camera.position.set(0, 6.2, 0.0001);
+        camera.position.set(6.5, 7.5, 12.0);
         controls.target.set(0, 0, 0);
         controls.update();
       }
@@ -1769,6 +2473,49 @@
       camera.position.set(2.4, 2.5, 2.8);
       controls.target.set(0, 0, 0);
       controls.update();
+    };
+
+    // --- 9B. SOI CHI TIẾT CỐT MOTOR Ø38mm & CHỐT CLAVETTE 1cm ---
+    window.focusShaftKey = function() {
+      switchMainTab("machine");
+      camera.up.set(0, 1, 0);
+      controls.enableRotate = true;
+      controls.target.set(0, 0.06, 0);
+      camera.position.set(0.18, 0.14, 0.22);
+      controls.update();
+
+      const badgeTitle = document.getElementById("badge-title");
+      const badgeSpec = document.getElementById("badge-spec");
+      if (badgeTitle) badgeTitle.innerText = "Soi Cận Cảnh: Cốt Trục Ø38mm & Chốt Clavette (Luquot) 1cm";
+      if (badgeSpec) badgeSpec.innerText = "Cốt Ø38mm C45 | Chốt Clavette DIN 6885 (10x8x50mm, Dày Đúng 1cm) | Rãnh Then Sâu 5mm";
+    };
+
+    // --- 9C. SOI PHỄU THÁP HÌNH THANG (24-48-30cm) & BẬT/TẮT NHÌN XUYÊN THẤU ---
+    let isFunnelTransparent = true;
+    window.toggleFunnelTransparency = function() {
+      isFunnelTransparent = !isFunnelTransparent;
+      if (typeof towerMat !== "undefined") {
+        towerMat.opacity = isFunnelTransparent ? 0.35 : 0.95;
+      }
+      const btn = document.getElementById("btn-toggle-funnel");
+      if (btn) {
+        btn.innerHTML = isFunnelTransparent ? "👁️ Nhìn Xuyên (35%)" : "🛡️ Vỏ Đặc (95%)";
+        btn.classList.toggle("active", isFunnelTransparent);
+      }
+    };
+
+    window.focusFunnelTower = function() {
+      switchMainTab("machine");
+      camera.up.set(0, 1, 0);
+      controls.enableRotate = true;
+      controls.target.set(0, -0.30, 0);
+      camera.position.set(1.10, -0.22, 1.30);
+      controls.update();
+
+      const badgeTitle = document.getElementById("badge-title");
+      const badgeSpec = document.getElementById("badge-spec");
+      if (badgeTitle) badgeTitle.innerText = "Phễu Tháp Hình Thang Bọc Motor & Chân Bệ Đỡ";
+      if (badgeSpec) badgeSpec.innerText = "Vuông trên 24cm (240mm) | Vuông dưới 48cm (480mm) | Cao 30cm (300mm) | Inox 1.5mm";
     };
 
     // --- 10. RENDER LOOP ---
