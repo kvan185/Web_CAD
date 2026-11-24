@@ -1308,10 +1308,10 @@
     // ===================================================================
     const motorScale = PARAMS.scale;
     const shaftR = (38 / 2) * motorScale;          // 0.038 (Bán kính cốt 19mm -> Đường kính Ø38mm)
-    const shaftL = 220 * motorScale;               // 0.44 (Chiều dài cốt 220mm, từ y=-0.08 lên y=+0.14)
+    const shaftL = 110 * motorScale;               // 0.22 (Chiều dài cốt 110mm: nhô lên 50mm = 5cm khỏi sàn lưới, cắm sâu 60mm vào gối)
     const keyW = 10 * motorScale;                  // 0.02 (Bản rộng chốt clavette 10mm = ĐÚNG 1CM)
     const keyH = 8 * motorScale;                   // 0.016 (Chiều cao then 8mm theo chuẩn DIN 6885)
-    const keyL = 50 * motorScale;                  // 0.10 (Chiều dài chốt then 50mm)
+    const keyL = 35 * motorScale;                  // 0.07 (Chiều dài chốt then 35mm, nằm gọn trên đoạn nhô 50mm)
     const keyDepth = 5 * motorScale;               // 0.01 (Độ sâu rãnh then trên trục 5mm)
 
     // --- A. KHỐI CỐ ĐỊNH: VỎ MOTOR GIẢM TỐC MẶT BÍCH B5 DƯỚI ĐÁY BỒN ---
@@ -1490,18 +1490,18 @@
       roughness: 0.15
     });
     const shaftMesh = new THREE.Mesh(shaftGeo, shaftMat);
-    shaftMesh.position.y = 0.03; // Trải từ y=-0.08 lên y=+0.14
+    shaftMesh.position.y = -5 * motorScale; // -0.01 (Cốt trải từ y=-0.12 lên y=+0.10, nhô đúng 50mm = 5cm trên sàn lưới y=0)
     motorFixedGroup.add(shaftMesh);
 
     // 2. Rãnh then (Keyway) phay phẳng chìm 5mm vào trục cốt
     const keywayGeo = new THREE.BoxGeometry(keyW, keyL, keyDepth * 1.1);
     const keywayMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.9, roughness: 0.4 });
     const keywayMesh = new THREE.Mesh(keywayGeo, keywayMat);
-    keywayMesh.position.set(0, 0.06, shaftR - keyDepth / 2);
+    keywayMesh.position.set(0, 25 * motorScale, shaftR - keyDepth / 2); // Tâm then tại y=+25mm, cách sàn lưới 7.5mm và cách đỉnh cốt 7.5mm
     motorFixedGroup.add(keywayMesh);
 
     // 3. CHỐT LUQUOT (CHỐT CLAVETTE / THEN BẰNG DIN 6885) DÀY ĐÚNG 1CM (10mm)
-    // Quy chuẩn: Rộng 10mm (1cm), Cao 8mm, Dài 50mm, 2 đầu bo tròn
+    // Quy chuẩn: Rộng 10mm (1cm), Cao 8mm, Dài 35mm, 2 đầu bo tròn
     const keyGeo = new THREE.BoxGeometry(keyW, keyL, keyH);
     const keyMat = new THREE.MeshStandardMaterial({
       color: 0xf59e0b, // Màu thép mạ nhiệt đồng ánh kim cực nét
@@ -1509,7 +1509,7 @@
       roughness: 0.22
     });
     const keyMesh = new THREE.Mesh(keyGeo, keyMat);
-    keyMesh.position.set(0, 0.06, shaftR - keyDepth + keyH / 2);
+    keyMesh.position.set(0, 25 * motorScale, shaftR - keyDepth + keyH / 2);
     motorFixedGroup.add(keyMesh);
 
     // Đường viền nét kỹ thuật trắng sắc cạnh cho Chốt Clavette
@@ -2950,14 +2950,14 @@
       switchMainTab("machine");
       camera.up.set(0, 1, 0);
       controls.enableRotate = true;
-      controls.target.set(0, 0.06, 0);
-      camera.position.set(0.18, 0.14, 0.22);
+      controls.target.set(0, 0.05, 0);
+      camera.position.set(0.15, 0.12, 0.18);
       controls.update();
 
       const badgeTitle = document.getElementById("badge-title");
       const badgeSpec = document.getElementById("badge-spec");
-      if (badgeTitle) badgeTitle.innerText = "Soi Cận Cảnh: Cốt Trục Ø38mm & Chốt Clavette (Luquot) 1cm";
-      if (badgeSpec) badgeSpec.innerText = "Cốt Ø38mm C45 | Chốt Clavette DIN 6885 (10x8x50mm, Dày Đúng 1cm) | Rãnh Then Sâu 5mm";
+      if (badgeTitle) badgeTitle.innerText = "Soi Cận Cảnh: Cốt Trục Ø38mm (Nhô 5cm) & Chốt Clavette 1cm";
+      if (badgeSpec) badgeSpec.innerText = "Cốt Ø38mm C45 (Nhô cao 5cm khỏi sàn lưới) | Chốt Clavette DIN 6885 (10x8x35mm, Dày Đúng 1cm) | Rãnh Then Sâu 5mm";
     };
 
     // --- 9C. SOI PHỄU THÁP HÌNH THANG (24-48-30cm) & BẬT/TẮT NHÌN XUYÊN THẤU ---
