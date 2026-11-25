@@ -43,3 +43,9 @@ desktop.ini
 .idea/
 *.swp
 *.swo
+
+# Exports & Large CAD artifacts
+public/exports/
+public/machines/
+public/models/
+public/phukien

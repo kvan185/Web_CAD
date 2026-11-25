@@ -2,7 +2,8 @@ import React from 'react';
 import Link from 'next/link';
 import { ALL_MACHINES } from '@/machines/registry';
 import { ALL_DRAWINGS } from '@/drawings/registry';
-import { Layers, ArrowRight, Cpu, FileCode, CheckCircle, Sparkles, Workflow, FileText } from 'lucide-react';
+import { ALL_ACCESSORIES } from '@/phukien/registry';
+import { Layers, ArrowRight, Cpu, FileCode, CheckCircle, Sparkles, Workflow, FileText, Wrench, ShieldCheck, Anchor } from 'lucide-react';
 
 export default function DashboardPage() {
   return (
@@ -167,6 +168,59 @@ export default function DashboardPage() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Accessories Showcase Section (Mảng 3B) */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <div className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+            <h3 className="text-lg font-bold text-slate-900 tracking-wide">
+              Thư Viện Phụ Kiện & Chi Tiết Cơ Khí ({ALL_ACCESSORIES.length})
+            </h3>
+          </div>
+          <Link
+            href="/phu-kien"
+            className="text-xs text-emerald-700 hover:text-emerald-800 font-mono font-semibold bg-emerald-50 hover:bg-emerald-100 px-3 py-1 rounded-full border border-emerald-200 transition flex items-center space-x-1"
+          >
+            <span>Xem Toàn Bộ 25 Chi Tiết</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {ALL_ACCESSORIES.slice(0, 6).map((item) => (
+            <Link
+              key={item.slug}
+              href={`/phu-kien/${item.slug}`}
+              className="group p-5 rounded-2xl bg-white hover:bg-slate-50/80 border border-slate-200 hover:border-emerald-400 hover:shadow-md transition-all flex flex-col justify-between space-y-3"
+            >
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    {item.code}
+                  </span>
+                  <span className="text-xs text-slate-500 font-medium">{item.category}</span>
+                </div>
+                <h4 className="text-base font-bold text-slate-900 group-hover:text-emerald-600 transition flex items-center space-x-2">
+                  <Wrench className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <span className="truncate">{item.name}</span>
+                </h4>
+                <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
+                  {item.description}
+                </p>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                <span className="text-slate-500 text-[11px] truncate">{item.material}</span>
+                <span className="text-emerald-600 font-semibold flex items-center space-x-1 group-hover:translate-x-1 transition flex-shrink-0">
+                  <span>Xem 3D</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            </Link>
+          ))}
+        </div>
       </div>
     </div>
   );
