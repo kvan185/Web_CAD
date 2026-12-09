@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { spawn } from 'child_process';
 import path from 'path';
+import { MACHINE_REGISTRY } from '@/machines/registry';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { machineSlug, params } = body;
 
-    if (!machineSlug) {
+    if (typeof machineSlug !== 'string' || !MACHINE_REGISTRY[machineSlug]) {
       return NextResponse.json(
-        { success: false, message: 'Thiếu machineSlug' },
+        { success: false, message: 'machineSlug không hợp lệ hoặc không tồn tại trong hệ thống' },
         { status: 400 }
       );
     }
@@ -60,9 +61,10 @@ export async function POST(req: NextRequest) {
         stdout,
       });
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Lỗi xử lý API';
     return NextResponse.json(
-      { success: false, message: err.message || 'Lỗi xử lý API' },
+      { success: false, message },
       { status: 500 }
     );
   }

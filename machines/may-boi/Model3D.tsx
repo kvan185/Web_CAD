@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Edges } from '@react-three/drei';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import * as THREE from 'three';
+import { useDisposableMaterials } from '@/lib/three/materials';
+import { disposeObject3D } from '@/lib/three/dispose';
 
 interface Model3DProps {
   params: Record<string, number>;
@@ -11,322 +13,364 @@ interface Model3DProps {
 }
 
 export default function MayBoiModel3D({ params, isAnimating = true }: Model3DProps) {
-  // Scaling constant: 1 unit ~ 650mm
-  const scale = 0.0015;
+  // Scaling constant: 1 unit ~ 1000mm (0.001)
+  const scale = 0.001;
 
-  const L = (params.length || 1650) * scale;
-  const W = (params.width || 450) * scale;
-  const H = (params.height || 250) * scale;
-  const d = ((params.shaftDiameter || 40) / 2) * scale;
-  const motorElev = (params.motorElevation || 83) * scale;
-  const t = Math.max((params.thickness || 3) * scale, 0.004);
+  const [assemblyModel, setAssemblyModel] = useState<THREE.Group | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const animationRef = useRef<THREE.Group>(null);
 
-  // Shaft rotation refs
-  const shaft1Ref = useRef<THREE.Group>(null);
-  const shaft2Ref = useRef<THREE.Group>(null);
-  const shaft3Ref = useRef<THREE.Group>(null);
+  // Dynamic sliders scaling relative to standard CAD spec (1650 x 450 x 250)
+  const scaleX = (params.width || 450) / 450;
+  const scaleY = (params.height || 250) / 250;
+  const scaleZ = (params.length || 1650) / 1650;
+
+  // Realistic mechanical PBR materials matching CAD-HST standard
+  const materials = useDisposableMaterials(() => {
+    return {
+      inoxBody: new THREE.MeshStandardMaterial({
+        color: '#f8fafc',
+        metalness: 0.65,
+        roughness: 0.22,
+        side: THREE.DoubleSide,
+      }),
+      motorBlue: new THREE.MeshStandardMaterial({
+        color: '#0284c7', // Mitsubishi industrial blue
+        metalness: 0.6,
+        roughness: 0.35,
+      }),
+      bearingGreen: new THREE.MeshStandardMaterial({
+        color: '#16a34a', // ASAHI UCFL casting green
+        metalness: 0.65,
+        roughness: 0.35,
+      }),
+      puOrange: new THREE.MeshStandardMaterial({
+        color: '#ea580c', // Heavy-duty cast PU orange
+        metalness: 0.15,
+        roughness: 0.45,
+      }),
+      aluminumHub: new THREE.MeshStandardMaterial({
+        color: '#cbd5e1', // Machined aluminum wheel core
+        metalness: 0.85,
+        roughness: 0.2,
+      }),
+      shaftSteel: new THREE.MeshStandardMaterial({
+        color: '#f1f5f9', // Polished solid C45 steel shaft
+        metalness: 0.92,
+        roughness: 0.12,
+      }),
+      bedSteel: new THREE.MeshStandardMaterial({
+        color: '#1e3a8a', // SS400 structural navy coating
+        metalness: 0.55,
+        roughness: 0.4,
+      }),
+      sprocketSteel: new THREE.MeshStandardMaterial({
+        color: '#334155', // Hardened drive sprocket steel
+        metalness: 0.8,
+        roughness: 0.25,
+      }),
+      boltZinc: new THREE.MeshStandardMaterial({
+        color: '#eab308', // Grade 8.8 yellow zinc-plated bolt
+        metalness: 0.85,
+        roughness: 0.25,
+      }),
+    };
+  });
+
+  useEffect(() => {
+    const loader = new OBJLoader();
+    let isMounted = true;
+
+    const edgeMaterial = new THREE.LineBasicMaterial({
+      color: 0x0f172a,
+      linewidth: 1,
+      transparent: true,
+      opacity: 0.25,
+    });
+
+    loader.load(
+      '/machines/may-boi/models/May_Boi_Named_Assembly.obj',
+      (obj) => {
+        if (!isMounted) return;
+
+        obj.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            const name = (child.name || '').toLowerCase();
+
+            if (name.includes('mo_tua') || name.includes('motor')) {
+              // Ẩn mô-tơ cũ của file OBJ để thay bằng cụm mô-tơ tham số chuẩn cơ khí
+              child.visible = false;
+            } else if (name.includes('goi_do') || name.includes('ucfl')) {
+              child.material = materials.bearingGreen;
+            } else if (name.includes('vo_banh_xe') || name.includes('pu')) {
+              child.material = materials.puOrange;
+            } else if (name.includes('loi_nhom') || name.includes('hub')) {
+              child.material = materials.aluminumHub;
+            } else if (name.includes('truc_lap') || name.includes('shaft')) {
+              child.material = materials.shaftSteel;
+            } else if (name.includes('be_sat') || name.includes('thanh_la')) {
+              child.material = materials.bedSteel;
+            } else if (name.includes('nhong_xich') || name.includes('sprocket')) {
+              child.material = materials.sprocketSteel;
+            } else if (name.includes('bu_long')) {
+              child.material = materials.boltZinc;
+            } else {
+              // Máng U và Tấm bít đầu hồi: Inox 304 sáng bóng
+              child.material = materials.inoxBody;
+            }
+
+            child.castShadow = true;
+            child.receiveShadow = true;
+
+            // Crisp technical edges for structural plates
+            if (child.geometry && child.geometry.attributes.position && child.geometry.attributes.position.count < 3000) {
+              try {
+                const edgesGeom = new THREE.EdgesGeometry(child.geometry, 28);
+                const line = new THREE.LineSegments(edgesGeom, edgeMaterial);
+                child.add(line);
+              } catch (_) {}
+            }
+          }
+        });
+
+        obj.scale.set(scale, scale, scale);
+        setAssemblyModel(obj);
+        setLoading(false);
+      },
+      undefined,
+      (err) => {
+        console.warn('[MayBoi] Error loading OBJ:', err);
+        if (isMounted) setLoading(false);
+      }
+    );
+
+    return () => {
+      isMounted = false;
+    };
+  }, [materials]);
+
+  const [motorParts, setMotorParts] = useState<{
+    gearbox: THREE.Group | null;
+    shaft: THREE.Group | null;
+    motor: THREE.Group | null;
+  }>({ gearbox: null, shaft: null, motor: null });
+
+  useEffect(() => {
+    const loader = new OBJLoader();
+    let isMounted = true;
+
+    // Load 3 chi tiết mô-tơ xưởng Mitsubishi 2.2kW
+    const basePath = '/phukien/MoToGiamTocMitsubishi2k2_DungChoMayBoi/models/';
+    const gearboxMat = new THREE.MeshStandardMaterial({
+      color: '#475569', // Gang xám đúc xịn Mitsubishi
+      metalness: 0.75,
+      roughness: 0.35,
+    });
+    const motorElecMat = new THREE.MeshStandardMaterial({
+      color: '#0284c7', // Xanh công nghiệp Mitsubishi
+      metalness: 0.65,
+      roughness: 0.3,
+    });
+    const shaftOutMat = new THREE.MeshStandardMaterial({
+      color: '#f8fafc', // Thép C45 mài bóng
+      metalness: 0.95,
+      roughness: 0.15,
+    });
+
+    loader.load(basePath + '01_Vo_Hop_So_Chan_De.obj', (obj) => {
+      if (!isMounted) return;
+      obj.traverse((c) => {
+        if (c instanceof THREE.Mesh) {
+          c.material = gearboxMat;
+          c.castShadow = true;
+          c.receiveShadow = true;
+        }
+      });
+      setMotorParts((prev) => ({ ...prev, gearbox: obj }));
+    });
+
+    loader.load(basePath + '02_Cot_Truc_Ra_Phi35.obj', (obj) => {
+      if (!isMounted) return;
+      obj.traverse((c) => {
+        if (c instanceof THREE.Mesh) {
+          c.material = shaftOutMat;
+          c.castShadow = true;
+        }
+      });
+      setMotorParts((prev) => ({ ...prev, shaft: obj }));
+    });
+
+    loader.load(basePath + '03_Dong_Co_Dien_2k2.obj', (obj) => {
+      if (!isMounted) return;
+      obj.traverse((c) => {
+        if (c instanceof THREE.Mesh) {
+          c.material = motorElecMat;
+          c.castShadow = true;
+          c.receiveShadow = true;
+        }
+      });
+      setMotorParts((prev) => ({ ...prev, motor: obj }));
+    });
+
+    return () => {
+      isMounted = false;
+      gearboxMat.dispose();
+      motorElecMat.dispose();
+      shaftOutMat.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      disposeObject3D(assemblyModel);
+    };
+  }, [assemblyModel]);
+
+  useEffect(() => {
+    return () => {
+      disposeObject3D(motorParts.gearbox);
+      disposeObject3D(motorParts.shaft);
+      disposeObject3D(motorParts.motor);
+    };
+  }, [motorParts]);
+
+  const motorShaftRef = useRef<THREE.Group>(null);
 
   useFrame((_, delta) => {
-    if (isAnimating) {
-      const speed = delta * 3.5;
-      if (shaft1Ref.current) shaft1Ref.current.rotation.z += speed;
-      if (shaft2Ref.current) shaft2Ref.current.rotation.z += speed;
-      if (shaft3Ref.current) shaft3Ref.current.rotation.z -= speed;
+    if (isAnimating && animationRef.current) {
+      // Rung vận hành cơ khí nhẹ
+      animationRef.current.position.y = Math.sin(Date.now() * 0.008) * 0.0006;
+    }
+    if (isAnimating && motorShaftRef.current) {
+      // Quay cốt trục mô-tơ và nhông xích
+      motorShaftRef.current.rotation.x += delta * 4.0;
     }
   });
 
-  // Materials
-  const inoxMaterial = new THREE.MeshStandardMaterial({
-    color: '#f8fafc',
-    metalness: 0.94,
-    roughness: 0.16,
-    side: THREE.DoubleSide,
-  });
-
-  const steelBlueMat = new THREE.MeshStandardMaterial({
-    color: '#1d4ed8',
-    metalness: 0.7,
-    roughness: 0.35,
-  });
-
-  const motorBlueMat = new THREE.MeshStandardMaterial({
-    color: '#005596',
-    metalness: 0.75,
-    roughness: 0.3,
-  });
-
-  const shaftSteelMat = new THREE.MeshStandardMaterial({
-    color: '#e2e8f0',
-    metalness: 0.96,
-    roughness: 0.12,
-  });
-
-  const bearingGreenMat = new THREE.MeshStandardMaterial({
-    color: '#15803d',
-    metalness: 0.75,
-    roughness: 0.35,
-  });
-
-  const puWheelMat = new THREE.MeshStandardMaterial({
-    color: '#ea580c',
-    metalness: 0.15,
-    roughness: 0.5,
-  });
-
-  const aluminumHubMat = new THREE.MeshStandardMaterial({
-    color: '#cbd5e1',
-    metalness: 0.9,
-    roughness: 0.2,
-  });
-
-  const boltZincMat = new THREE.MeshStandardMaterial({
-    color: '#eab308',
-    metalness: 0.92,
-    roughness: 0.2,
-  });
-
-  const shaftLength = L + 200 * scale; // 100mm overhang each end
-
-  // Positions of 3 shafts according to engineering specs
-  const s1X = -W * 0.32;
-  const s1Y = H * 0.55;
-  const s2X = W * 0.32;
-  const s2Y = H * 0.55;
-  const s3X = 0;
-  const s3Y = -H * 0.25;
+  // Tọa độ bệ sắt treo mô-tơ: X = 0, Y_bed = 0.437 (437mm), Z_center = 0.595 (595mm)
+  const bedY = 0.437;
+  const bedZ = 0.595;
 
   return (
     <group position={[0, 0, 0]}>
-      {/* ======================================================== */}
-      {/* 1. MÁNG CHỮ U INOX 304 ÚP NGƯỢC */}
-      {/* ======================================================== */}
-      <group position={[0, 0, 0]}>
-        {/* Mặt lưng phẳng trên đỉnh */}
-        <mesh position={[0, H / 2, 0]} receiveShadow castShadow>
-          <boxGeometry args={[W, t, L]} />
-          <primitive object={inoxMaterial} attach="material" />
-          <Edges threshold={20} color="#334155" />
-        </mesh>
+      {/* 1. Complete Multi-Part Solid Assembly from Factory FreeCAD */}
+      {assemblyModel && (
+        <group ref={animationRef} scale={[scaleX, scaleY, scaleZ]}>
+          <primitive object={assemblyModel} />
 
-        {/* Vách bên trái buông xuống */}
-        <mesh position={[-W / 2 + t / 2, 0, 0]} receiveShadow castShadow>
-          <boxGeometry args={[t, H, L]} />
-          <primitive object={inoxMaterial} attach="material" />
-          <Edges threshold={20} color="#334155" />
-        </mesh>
+          {/* ======================================================== */}
+          {/* CỤM MÔ-TƠ GIẢM TỐC CHUẨN XƯỞNG MITSUBISHI GM-LJB 2.2kW  */}
+          {/* Nằm trên bệ treo 45x45cm - Xoay 90 độ hướng đầu hồi     */}
+          {/* ======================================================== */}
+          <group position={[0, bedY, bedZ]} rotation={[0, Math.PI / 2, 0]} scale={[scale, scale, scale]}>
+            {/* 1. Vỏ hộp số gang xám đúc 1/30 & bệ chân đế 20mm */}
+            {motorParts.gearbox && <primitive object={motorParts.gearbox} />}
 
-        {/* Vách bên phải buông xuống */}
-        <mesh position={[W / 2 - t / 2, 0, 0]} receiveShadow castShadow>
-          <boxGeometry args={[t, H, L]} />
-          <primitive object={inoxMaterial} attach="material" />
-          <Edges threshold={20} color="#334155" />
-        </mesh>
+            {/* 2. Động cơ điện 2.2kW có khía tản nhiệt & hộp cực */}
+            {motorParts.motor && <primitive object={motorParts.motor} />}
 
-        {/* 2 Tấm bít đầu hồi Inox 4mm */}
-        {[-L / 2 - t / 2, L / 2 + t / 2].map((yPos, i) => (
-          <mesh key={i} position={[0, 0, yPos]} receiveShadow castShadow>
-            <boxGeometry args={[W, H * 1.3, t * 1.3]} />
-            <primitive object={inoxMaterial} attach="material" />
-            <Edges threshold={20} color="#334155" />
-          </mesh>
-        ))}
+            {/* 3. Cốt trục ra Ø35mm & Nhông to Ø240mm (36 răng) theo bản vẽ mục 9 & 10 */}
+            <group ref={motorShaftRef} position={[-290, 160, 0]}>
+              {/* Cốt trục ra mài bóng rãnh then 10mm */}
+              {motorParts.shaft && (
+                <group position={[290, -160, 0]}>
+                  <primitive object={motorParts.shaft} />
+                </group>
+              )}
 
-        {/* 6 Gối đỡ UCFL 208 lắp âm mặt trong */}
-        {[
-          [s1X, s1Y, -L / 2 + 0.02],
-          [s1X, s1Y, L / 2 - 0.02],
-          [s2X, s2Y, -L / 2 + 0.02],
-          [s2X, s2Y, L / 2 - 0.02],
-          [s3X, s3Y, -L / 2 + 0.02],
-          [s3X, s3Y, L / 2 - 0.02],
-        ].map(([bx, by, bz], idx) => (
-          <mesh key={idx} position={[bx, by, bz]} castShadow>
-            <boxGeometry args={[W * 0.22, W * 0.12, 0.03]} />
-            <primitive object={bearingGreenMat} attach="material" />
-            <Edges threshold={25} color="#14532d" />
-          </mesh>
-        ))}
-      </group>
+              {/* ======================================================== */}
+              {/* ĐĨA NHÔNG TO Ø240MM (36 RĂNG / 36R) CHUẨN BẢN VẼ KY THUẬT */}
+              {/* ======================================================== */}
+              <group position={[-25, 0, 0]}>
+                {/* May-ơ (Hub) gá cốt Ø35mm nhô ra ngoài */}
+                <mesh position={[-12, 0, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+                  <cylinderGeometry args={[38, 38, 28, 24]} />
+                  <primitive object={materials.sprocketSteel} attach="material" />
+                </mesh>
 
-      {/* ======================================================== */}
-      {/* 2. CỤM 3 CÂY TRỤC LÁP Ø40MM & RĂNG CÀO CÀ PHÊ (XOAY ĐỒNG BỘ) */}
-      {/* ======================================================== */}
-      {/* Trục 1 (Trên Trái) */}
-      <group position={[s1X, s1Y, 0]} ref={shaft1Ref}>
-        <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[d, d, shaftLength, 24]} />
-          <primitive object={shaftSteelMat} attach="material" />
-        </mesh>
-        {/* Răng cào cà phê bố trí so le */}
-        {Array.from({ length: 8 }).map((_, rIdx) => {
-          const zOffset = -L / 2 + ((rIdx + 1) * L) / 9;
-          const angle = (rIdx * Math.PI) / 4;
-          return (
-            <mesh
-              key={rIdx}
-              position={[Math.sin(angle) * 0.07, Math.cos(angle) * 0.07, zOffset]}
-              rotation={[0, 0, angle]}
-              castShadow
-            >
-              <boxGeometry args={[0.012, 0.12, 0.02]} />
-              <primitive object={inoxMaterial} attach="material" />
-              <Edges threshold={25} color="#475569" />
-            </mesh>
-          );
-        })}
-      </group>
+                {/* Bu-lông lục giác chìm M8 cấy hãm then cavet trên may-ơ */}
+                <mesh position={[-12, 38, 0]} castShadow>
+                  <cylinderGeometry args={[5, 5, 8, 6]} />
+                  <primitive object={materials.boltZinc} attach="material" />
+                </mesh>
 
-      {/* Trục 2 (Trên Phải) */}
-      <group position={[s2X, s2Y, 0]} ref={shaft2Ref}>
-        <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[d, d, shaftLength, 24]} />
-          <primitive object={shaftSteelMat} attach="material" />
-        </mesh>
-        {Array.from({ length: 8 }).map((_, rIdx) => {
-          const zOffset = -L / 2 + ((rIdx + 1) * L) / 9;
-          const angle = (rIdx * Math.PI) / 4 + Math.PI / 2;
-          return (
-            <mesh
-              key={rIdx}
-              position={[Math.sin(angle) * 0.07, Math.cos(angle) * 0.07, zOffset]}
-              rotation={[0, 0, angle]}
-              castShadow
-            >
-              <boxGeometry args={[0.012, 0.12, 0.02]} />
-              <primitive object={inoxMaterial} attach="material" />
-              <Edges threshold={25} color="#475569" />
-            </mesh>
-          );
-        })}
-      </group>
+                {/* Thân đĩa nhông chính D240mm dày 9.5mm */}
+                <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+                  <cylinderGeometry args={[115, 115, 9.5, 36]} />
+                  <primitive object={materials.sprocketSteel} attach="material" />
+                </mesh>
 
-      {/* Trục 3 (Dưới Giữa) */}
-      <group position={[s3X, s3Y, 0]} ref={shaft3Ref}>
-        <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[d, d, shaftLength, 24]} />
-          <primitive object={shaftSteelMat} attach="material" />
-        </mesh>
-        {Array.from({ length: 8 }).map((_, rIdx) => {
-          const zOffset = -L / 2 + ((rIdx + 1) * L) / 9;
-          const angle = (rIdx * Math.PI) / 4 + Math.PI / 4;
-          return (
-            <mesh
-              key={rIdx}
-              position={[Math.sin(angle) * 0.07, Math.cos(angle) * 0.07, zOffset]}
-              rotation={[0, 0, angle]}
-              castShadow
-            >
-              <boxGeometry args={[0.012, 0.12, 0.02]} />
-              <primitive object={inoxMaterial} attach="material" />
-              <Edges threshold={25} color="#475569" />
-            </mesh>
-          );
-        })}
-      </group>
+                {/* Vành gờ bậc đỡ răng nhông */}
+                <mesh rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[100, 100, 11, 36]} />
+                  <meshStandardMaterial color="#1e293b" metalness={0.9} roughness={0.2} />
+                </mesh>
 
-      {/* Cụm 3 Đĩa nhông xích truyền động ở đầu trước */}
-      {[
-        [s1X, s1Y],
-        [s2X, s2Y],
-        [s3X, s3Y],
-      ].map(([px, py], nIdx) => (
-        <mesh key={nIdx} position={[px, py, -shaftLength / 2 + 0.02]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.065, 0.065, 0.015, 20]} />
-          <meshStandardMaterial color="#475569" metalness={0.9} roughness={0.2} />
-          <Edges threshold={20} color="#1e293b" />
-        </mesh>
-      ))}
+                {/* 36 Răng nhông gia công vát côn chuẩn sên xích bước 50 */}
+                {Array.from({ length: 36 }).map((_, rIdx) => {
+                  const angle = (rIdx * Math.PI * 2) / 36;
+                  const toothR = 117;
+                  return (
+                    <group
+                      key={rIdx}
+                      position={[0, Math.cos(angle) * toothR, Math.sin(angle) * toothR]}
+                      rotation={[angle, 0, 0]}
+                    >
+                      {/* Thân răng nhông vát nhọn */}
+                      <mesh castShadow>
+                        <boxGeometry args={[9.5, 10, 8]} />
+                        <primitive object={materials.sprocketSteel} attach="material" />
+                      </mesh>
+                      {/* Đỉnh vát răng kim loại sáng tôi cứng */}
+                      <mesh position={[0, 5, 0]}>
+                        <coneGeometry args={[4.2, 5, 4]} />
+                        <meshStandardMaterial color="#cbd5e1" metalness={0.95} roughness={0.15} />
+                      </mesh>
+                    </group>
+                  );
+                })}
 
-      {/* ======================================================== */}
-      {/* 3. BỆ MÔ-TƠ TREO 45x45CM & MÔ-TƠ MITSUBISHI 2.2KW */}
-      {/* ======================================================== */}
-      <group position={[0, H / 2 + motorElev, -L / 2 + W * 0.6]}>
-        {/* Tấm sắt bệ 45x45cm */}
-        <mesh receiveShadow castShadow>
-          <boxGeometry args={[W * 0.9, 0.01, W * 0.9]} />
-          <primitive object={steelBlueMat} attach="material" />
-          <Edges threshold={20} color="#1e3a8a" />
-        </mesh>
+                {/* 4 Lỗ tròn khoét giảm trọng lượng Ø38mm trên thân đĩa nhông */}
+                {[0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2].map((holeAngle, hIdx) => (
+                  <mesh
+                    key={hIdx}
+                    position={[
+                      0,
+                      Math.cos(holeAngle) * 65,
+                      Math.sin(holeAngle) * 65,
+                    ]}
+                    rotation={[0, 0, Math.PI / 2]}
+                  >
+                    <cylinderGeometry args={[19, 19, 10, 20]} />
+                    <meshStandardMaterial color="#0f172a" metalness={0.9} roughness={0.3} />
+                  </mesh>
+                ))}
+              </group>
+            </group>
 
-        {/* 4 Cột bu lông M12x100mm đứng tăng đơ */}
-        {[
-          [-W * 0.35, -W * 0.35],
-          [W * 0.35, -W * 0.35],
-          [-W * 0.35, W * 0.35],
-          [W * 0.35, W * 0.35],
-        ].map(([bx, bz], i) => (
-          <group key={i} position={[bx, -motorElev / 2, bz]}>
-            <mesh castShadow>
-              <cylinderGeometry args={[0.007, 0.007, motorElev, 12]} />
-              <primitive object={shaftSteelMat} attach="material" />
-            </mesh>
-            {/* Tán đai ốc mạ vàng */}
-            <mesh position={[0, motorElev / 2, 0]} castShadow>
-              <cylinderGeometry args={[0.014, 0.014, 0.012, 6]} />
-              <primitive object={boltZincMat} attach="material" />
-            </mesh>
-            <mesh position={[0, -motorElev / 2, 0]} castShadow>
-              <cylinderGeometry args={[0.014, 0.014, 0.012, 6]} />
-              <primitive object={boltZincMat} attach="material" />
-            </mesh>
+            {/* 4 Bu lông M12 mạ vàng bắt chân đế đúc dày 20mm */}
+            {[
+              [-205, -75],
+              [-45, -75],
+              [-205, 75],
+              [-45, 75],
+            ].map(([bx, bz], i) => (
+              <mesh key={i} position={[bx, 22, bz]} castShadow>
+                <cylinderGeometry args={[12, 12, 16, 6]} />
+                <primitive object={materials.boltZinc} attach="material" />
+              </mesh>
+            ))}
           </group>
-        ))}
-
-        {/* Mô-tơ giảm tốc Mitsubishi 2.2kW màu xanh */}
-        <group position={[0, 0.12, 0]}>
-          {/* Thân mô-tơ */}
-          <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-            <cylinderGeometry args={[0.09, 0.09, 0.22, 24]} />
-            <primitive object={motorBlueMat} attach="material" />
-            <Edges threshold={20} color="#003366" />
-          </mesh>
-          {/* Hộp số giảm tốc vuông */}
-          <mesh position={[-0.14, 0, 0]} castShadow>
-            <boxGeometry args={[0.1, 0.18, 0.16]} />
-            <primitive object={motorBlueMat} attach="material" />
-            <Edges threshold={20} color="#003366" />
-          </mesh>
-          {/* Hộp điện cực */}
-          <mesh position={[0, 0.1, 0]} castShadow>
-            <boxGeometry args={[0.08, 0.05, 0.08]} />
-            <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.5} />
-          </mesh>
-          {/* Trục cốt ra */}
-          <mesh position={[-0.22, 0, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-            <cylinderGeometry args={[0.02, 0.02, 0.08, 16]} />
-            <primitive object={shaftSteelMat} attach="material" />
-          </mesh>
         </group>
-      </group>
+      )}
 
-      {/* ======================================================== */}
-      {/* 4. CỤM 4 BÁNH XE PU LÕI NHÔM 6x2 INCH */}
-      {/* ======================================================== */}
-      {[
-        [-W / 2 - 0.03, -H / 2 - 0.08, -L / 2 + 0.15],
-        [W / 2 + 0.03, -H / 2 - 0.08, -L / 2 + 0.15],
-        [-W / 2 - 0.03, -H / 2 - 0.08, L / 2 - 0.15],
-        [W / 2 + 0.03, -H / 2 - 0.08, L / 2 - 0.15],
-      ].map(([wx, wy, wz], wIdx) => (
-        <group key={wIdx} position={[wx, wy, wz]}>
-          {/* Càng thép chữ U mạ kẽm */}
-          <mesh position={[0, 0.05, 0]} castShadow>
-            <boxGeometry args={[0.05, 0.06, 0.08]} />
-            <primitive object={aluminumHubMat} attach="material" />
-            <Edges threshold={20} color="#475569" />
-          </mesh>
-          {/* Vành lốp PU màu cam */}
-          <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-            <cylinderGeometry args={[0.06, 0.06, 0.035, 24]} />
-            <primitive object={puWheelMat} attach="material" />
-          </mesh>
-          {/* Lõi nhôm đúc sáng */}
-          <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-            <cylinderGeometry args={[0.038, 0.038, 0.037, 24]} />
-            <primitive object={aluminumHubMat} attach="material" />
-          </mesh>
-        </group>
-      ))}
+      {/* 2. Loading Skeleton Indicator */}
+      {loading && (
+        <mesh position={[0, 0.35, 0]}>
+          <boxGeometry args={[0.45, 0.75, 1.85]} />
+          <meshStandardMaterial color="#0284c7" wireframe />
+        </mesh>
+      )}
     </group>
   );
 }

@@ -1,14 +1,15 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Grid, ContactShadows } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
-import { OBJLoader } from 'three-stdlib';
 import { Grid3X3, Loader2, AlertCircle, Eye } from 'lucide-react';
 import { ThemeMode } from '@/lib/useTheme';
 import { ModelPart } from '@/phukien/registry';
+import MultiPartObjModel from './MultiPartObjModel';
+import TileFloor from './TileFloor';
 
 interface AccessoryViewerClientProps {
   modelUrl: string;
@@ -19,168 +20,16 @@ interface AccessoryViewerClientProps {
   customColor?: string;
   metalness?: number;
   roughness?: number;
+  modelRotation?: [number, number, number];
+  params?: Record<string, number>;
 }
 
-function MultiPartModel({
-  modelUrl,
-  category,
-  parts,
-  customColor,
-  metalness,
-  roughness,
-  showEdges,
-  theme,
-  onLoaded,
-  onError,
-}: {
-  modelUrl: string;
-  category: string;
-  parts?: ModelPart[];
-  customColor?: string;
-  metalness?: number;
-  roughness?: number;
-  showEdges: boolean;
-  theme: ThemeMode;
-  onLoaded: () => void;
-  onError: (err: string) => void;
-}) {
-  const [rootGroup, setRootGroup] = useState<THREE.Group | null>(null);
-  const isDark = theme === 'dark';
-
-  useEffect(() => {
-    let isMounted = true;
-    const loader = new OBJLoader();
-
-    const loadSingleObj = (
-      url: string,
-      color: string,
-      metal: number,
-      rough: number
-    ): Promise<THREE.Group> => {
-      return new Promise((resolve, reject) => {
-        loader.load(
-          url,
-          (obj) => {
-            const pbrMat = new THREE.MeshStandardMaterial({
-              color: color,
-              metalness: metal,
-              roughness: rough,
-              side: THREE.DoubleSide,
-            });
-
-            const edgeColor = isDark ? '#334155' : '#1e293b';
-            const edgeMat = new THREE.LineBasicMaterial({
-              color: edgeColor,
-              linewidth: 1,
-            });
-
-            obj.traverse((child) => {
-              if ((child as THREE.Mesh).isMesh) {
-                const m = child as THREE.Mesh;
-                m.castShadow = true;
-                m.receiveShadow = true;
-                m.material = pbrMat;
-
-                if (showEdges && m.geometry) {
-                  try {
-                    const edges = new THREE.EdgesGeometry(m.geometry, 25);
-                    const line = new THREE.LineSegments(edges, edgeMat);
-                    m.add(line);
-                  } catch (e) {
-                    // Ignore line errors
-                  }
-                }
-              }
-            });
-
-            resolve(obj);
-          },
-          undefined,
-          reject
-        );
-      });
-    };
-
-    const run = async () => {
-      try {
-        const combined = new THREE.Group();
-
-        if (parts && parts.length > 0) {
-          // Load multiple parts with their distinct materials
-          const loadedParts = await Promise.all(
-            parts.map((p) =>
-              loadSingleObj(p.url, p.color, p.metalness, p.roughness)
-            )
-          );
-          if (!isMounted) return;
-          loadedParts.forEach((lp) => combined.add(lp));
-        } else {
-          // Single model
-          const defaultColor = customColor || (category.includes('Động Cơ') ? '#005596' : '#f1f5f9');
-          const defaultMetal = metalness !== undefined ? metalness : 0.9;
-          const defaultRough = roughness !== undefined ? roughness : 0.2;
-
-          const singleObj = await loadSingleObj(
-            modelUrl,
-            defaultColor,
-            defaultMetal,
-            defaultRough
-          );
-          if (!isMounted) return;
-          combined.add(singleObj);
-        }
-
-        // Bounding Box & Scale Normalization
-        const box = new THREE.Box3().setFromObject(combined);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const targetDim = 2.0;
-        const scale = maxDim > 0 ? targetDim / maxDim : 1;
-
-        // Shift geometry so its center is 0 and bottom sits on y=0
-        combined.position.x = -center.x;
-        combined.position.y = -box.min.y;
-        combined.position.z = -center.z;
-
-        const wrapper = new THREE.Group();
-        wrapper.scale.set(scale, scale, scale);
-        wrapper.add(combined);
-
-        setRootGroup(wrapper);
-        onLoaded();
-      } catch (err) {
-        if (!isMounted) return;
-        console.error('Lỗi nạp mô hình đa chi tiết:', err);
-        onError('Không thể nạp tệp mô hình 3D.');
-      }
-    };
-
-    run();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [
-    modelUrl,
-    parts,
-    category,
-    customColor,
-    metalness,
-    roughness,
-    showEdges,
-    theme,
-    onLoaded,
-    onError,
-  ]);
-
-  if (!rootGroup) return null;
-
-  return <primitive object={rootGroup} />;
-}
+const VIEW_LABELS: Record<'iso' | 'front' | 'top' | 'side', string> = {
+  iso: 'ISO',
+  front: 'Đứng',
+  top: 'Bằng',
+  side: 'Cạnh',
+};
 
 export default function AccessoryViewerClient({
   modelUrl,
@@ -190,28 +39,74 @@ export default function AccessoryViewerClient({
   customColor,
   metalness,
   roughness,
+  modelRotation,
+  params,
 }: AccessoryViewerClientProps) {
   const [showGrid, setShowGrid] = useState(true);
-  const [showEdges, setShowEdges] = useState(true);
+  const [showEdges, setShowEdges] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [floorTiles, setFloorTiles] = useState<[number, number]>([1, 1]);
+  const [modelBounds, setModelBounds] = useState<{
+    size: THREE.Vector3;
+    center: THREE.Vector3;
+  } | null>(null);
   const controlsRef = useRef<OrbitControlsImpl>(null);
 
   const isDark = theme === 'dark';
 
+  const handleLoaded = useCallback((bounds: { size: THREE.Vector3; center: THREE.Vector3 }) => {
+    setIsLoading(false);
+    setModelBounds(bounds);
+
+    const footprintX = bounds.size.x * 0.001;
+    const footprintZ = bounds.size.z * 0.001;
+    const heightY = bounds.size.y * 0.001;
+    const maxDimMeters = Math.max(footprintX, footprintZ, heightY);
+
+    setFloorTiles([
+      Math.max(1, Math.ceil(footprintX / 0.6)),
+      Math.max(1, Math.ceil(footprintZ / 0.6)),
+    ]);
+
+    if (controlsRef.current) {
+      const controls = controlsRef.current;
+      const targetY = heightY * 0.5;
+      const camDist = Math.max(0.18, maxDimMeters * 2.5);
+
+      controls.target.set(0, targetY, 0);
+      controls.object.position.set(camDist * 0.85, targetY + camDist * 0.65, camDist * 0.85);
+      controls.minDistance = 0.01;
+      controls.maxDistance = Math.max(25, maxDimMeters * 10);
+      controls.update();
+    }
+  }, []);
+
+  const handleError = useCallback((err: string) => {
+    setIsLoading(false);
+    setLoadError(err);
+  }, []);
+
   const setView = (type: 'iso' | 'front' | 'top' | 'side') => {
     if (!controlsRef.current) return;
     const controls = controlsRef.current;
+    const heightY = modelBounds ? modelBounds.size.y * 0.001 : 1.0;
+    const maxDimMeters = modelBounds
+      ? Math.max(modelBounds.size.x, modelBounds.size.y, modelBounds.size.z) * 0.001
+      : 1.0;
+    const camDist = Math.max(0.18, maxDimMeters * 2.5);
+    const targetY = heightY * 0.5;
+
     if (type === 'iso') {
-      controls.object.position.set(2.4, 2.0, 2.6);
+      controls.object.position.set(camDist * 0.85, targetY + camDist * 0.65, camDist * 0.85);
     } else if (type === 'front') {
-      controls.object.position.set(0, 1.2, 3.5);
+      controls.object.position.set(0, targetY, camDist * 1.2);
     } else if (type === 'top') {
-      controls.object.position.set(0, 4.0, 0.01);
+      controls.object.position.set(0, targetY + camDist * 1.4, 0.0001);
     } else if (type === 'side') {
-      controls.object.position.set(3.5, 1.2, 0);
+      controls.object.position.set(camDist * 1.2, targetY, 0);
     }
-    controls.target.set(0, 1.0, 0);
+    controls.target.set(0, targetY, 0);
     controls.update();
   };
 
@@ -223,7 +118,6 @@ export default function AccessoryViewerClient({
           : 'bg-gradient-to-b from-[#eaf0f6] to-[#d6e0ea]'
       }`}
     >
-      {/* Loading Overlay */}
       {isLoading && !loadError && (
         <div
           className={`absolute inset-0 z-20 flex flex-col items-center justify-center backdrop-blur-sm space-y-3 ${
@@ -237,7 +131,6 @@ export default function AccessoryViewerClient({
         </div>
       )}
 
-      {/* Error Overlay */}
       {loadError && (
         <div
           className={`absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center space-y-2 ${
@@ -250,74 +143,54 @@ export default function AccessoryViewerClient({
         </div>
       )}
 
-      <Canvas
-        shadows
-        camera={{ position: [2.4, 2.0, 2.6], fov: 40 }}
-        gl={{ antialias: true, alpha: false }}
-      >
+      <Canvas shadows camera={{ position: [0.8, 0.6, 0.8], fov: 40 }} gl={{ antialias: true, alpha: false }}>
         <color attach="background" args={[isDark ? '#080b12' : '#dce5ee']} />
 
-        {/* Studio Lighting */}
-        <ambientLight intensity={isDark ? 1.0 : 1.3} />
-        <hemisphereLight
-          args={[isDark ? '#e0f2fe' : '#ffffff', isDark ? '#020617' : '#94a3b8', isDark ? 1.2 : 1.4]}
-        />
-        <directionalLight position={[10, 18, 12]} intensity={isDark ? 2.8 : 2.2} castShadow />
-        <directionalLight position={[-10, 14, -10]} intensity={isDark ? 2.0 : 1.4} color="#ffffff" />
-        <directionalLight position={[0, -8, 0]} intensity={0.9} color={isDark ? '#0f172a' : '#e2e8f0'} />
-        <pointLight position={[0, 4, 0]} intensity={isDark ? 1.2 : 0.8} color="#ffffff" />
+        <ambientLight intensity={isDark ? 2.2 : 2.5} />
+        <hemisphereLight args={['#ffffff', isDark ? '#334155' : '#cbd5e1', isDark ? 2.0 : 2.2]} />
+        <directionalLight position={[10, 18, 12]} intensity={isDark ? 3.5 : 3.0} castShadow />
+        <directionalLight position={[-10, 14, -10]} intensity={isDark ? 2.5 : 2.0} color="#ffffff" />
+        <directionalLight position={[5, 12, 16]} intensity={isDark ? 2.8 : 2.2} color="#ffffff" />
+        <directionalLight position={[0, -8, 0]} intensity={1.5} color={isDark ? '#475569' : '#e2e8f0'} />
+        <pointLight position={[0, 4, 0]} intensity={isDark ? 2.0 : 1.5} color="#ffffff" />
 
-        <MultiPartModel
+        <MultiPartObjModel
           modelUrl={modelUrl}
           category={category}
           parts={parts}
           customColor={customColor}
           metalness={metalness}
           roughness={roughness}
+          modelRotation={modelRotation}
+          params={params}
           showEdges={showEdges}
           theme={theme}
-          onLoaded={() => setIsLoading(false)}
-          onError={(err) => {
-            setIsLoading(false);
-            setLoadError(err);
-          }}
+          onLoaded={handleLoaded}
+          onError={handleError}
         />
 
-        {/* Contact Shadow */}
-        <ContactShadows
-          position={[0, -0.01, 0]}
-          opacity={isDark ? 0.7 : 0.45}
-          scale={7}
-          blur={1.8}
-          far={3}
-          color={isDark ? '#000000' : '#334155'}
-        />
-
-        {showGrid && (
-          <Grid
-            position={[0, -0.015, 0]}
-            args={[8, 8]}
-            cellSize={0.2}
-            cellThickness={0.8}
-            cellColor={isDark ? '#1e293b' : '#cbd5e1'}
-            sectionSize={1}
-            sectionThickness={1.6}
-            sectionColor={isDark ? '#334155' : '#94a3b8'}
-            fadeDistance={10}
-          />
-        )}
+        {showGrid && <TileFloor tilesX={floorTiles[0]} tilesZ={floorTiles[1]} isDark={isDark} />}
 
         <OrbitControls
           ref={controlsRef}
           makeDefault
-          target={[0, 1.0, 0]}
-          minDistance={0.5}
-          maxDistance={12}
-          dampingFactor={0.08}
+          target={[0, 0.5, 0]}
+          minDistance={0.01}
+          maxDistance={30}
+          enableDamping
+          dampingFactor={0.05}
+          rotateSpeed={0.9}
+          zoomSpeed={1.2}
+          panSpeed={0.8}
+          screenSpacePanning
+          mouseButtons={{
+            LEFT: THREE.MOUSE.ROTATE,
+            MIDDLE: THREE.MOUSE.PAN,
+            RIGHT: THREE.MOUSE.PAN,
+          }}
         />
       </Canvas>
 
-      {/* Floating Bottom Navigation */}
       <div
         className={`absolute bottom-5 left-5 flex items-center space-x-2 backdrop-blur-md rounded-xl px-3 py-2 shadow-2xl text-xs z-10 transition-colors ${
           isDark
@@ -325,7 +198,6 @@ export default function AccessoryViewerClient({
             : 'bg-white/90 border border-slate-300/80 text-slate-700'
         }`}
       >
-        {/* Grid Toggle */}
         <button
           onClick={() => setShowGrid(!showGrid)}
           className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg font-semibold transition ${
@@ -343,7 +215,6 @@ export default function AccessoryViewerClient({
           <span>Lưới CAD</span>
         </button>
 
-        {/* CAD Edges Toggle */}
         <button
           onClick={() => setShowEdges(!showEdges)}
           className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg font-semibold transition ${
@@ -363,7 +234,6 @@ export default function AccessoryViewerClient({
 
         <div className={`h-5 w-px ${isDark ? 'bg-slate-800' : 'bg-slate-300'}`} />
 
-        {/* View Angles */}
         <div className="flex items-center space-x-1 font-semibold text-[11px]">
           <span className={`font-mono text-[10px] uppercase mr-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
             Góc Nhìn:
@@ -378,16 +248,20 @@ export default function AccessoryViewerClient({
                   : 'hover:bg-slate-100 text-slate-700 active:bg-blue-100'
               }`}
             >
-              {v === 'iso' ? 'ISO' : v === 'front' ? 'Đứng' : v === 'top' ? 'Bằng' : 'Cạnh'}
+              {VIEW_LABELS[v]}
             </button>
           ))}
         </div>
 
         <div className={`h-5 w-px ${isDark ? 'bg-slate-800' : 'bg-slate-300'}`} />
 
-        <div className={`px-1 font-medium text-[11px] flex items-center space-x-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+        <div
+          className={`px-1 font-medium text-[11px] flex items-center space-x-1.5 ${
+            isDark ? 'text-slate-400' : 'text-slate-500'
+          }`}
+        >
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Xoay: Trái | Trượt: Phải | Zoom: Cuộn</span>
+          <span>Xoay: Chuột Trái | Trượt: Chuột Phải / Giữa | Zoom: Con Lăn</span>
         </div>
       </div>
     </div>

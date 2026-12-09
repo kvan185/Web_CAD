@@ -1,90 +1,131 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
-import { DRAWING_REGISTRY } from '@/drawings/registry';
+import Link from 'next/link';
+import { DRAWING_REGISTRY, getMasterDrawingGroup } from '@/drawings/registry';
+import { getDrawingViewerUrl } from '@/drawings/viewerMap';
+import SubDrawingsDock from '@/components/drawings/SubDrawingsDock';
+import { ArrowLeft, Layers, Download, ChevronUp, ChevronDown } from 'lucide-react';
 
 export default function DrawingDetailPage() {
   const params = useParams();
-  const slug = (params?.slug as string) || 'rang';
-  const drawing = DRAWING_REGISTRY[slug];
+  const initialSlug = (params?.slug as string) || 'rang';
 
-  let viewerSrc = '/rang_viewer.html';
-  if (slug === 'so-do-dau-noi-truc-tiep') {
-    viewerSrc = '/so_do_viewer.html';
-  } else if (slug === 'chi-tiet-than-bon-va-san-tung-nuoc') {
-    viewerSrc = '/than_bon_viewer.html';
-  } else if (slug === 'so-do-dau-noi-song-song') {
-    viewerSrc = '/song_song_viewer.html';
-  } else if (slug === 'than-bon-xu-ly-khoi-a-kuong') {
-    viewerSrc = '/than_bon_akuong_viewer.html';
-  } else if (slug === 'mang-gom-caramen-dai-hong-thuy') {
-    viewerSrc = '/mang_gom_caramen_viewer.html';
-  } else if (slug === 'so-do-mat-bang-he-thong-rang') {
-    viewerSrc = '/mat_bang_viewer.html';
-  } else if (slug === 'so-do-mat-bang-cafe-thu-thao') {
-    viewerSrc = '/thu_thao_viewer.html';
-  } else if (slug === 'he-thong-hut-khoi-lo-bap-nau-duong') {
-    viewerSrc = '/lo_bap_viewer.html';
-  } else if (slug === 'thap-xu-ly-khoi-4m-va-xilon-bui') {
-    viewerSrc = '/thap_4m_viewer.html';
-  } else if (slug === 'thap-xu-ly-khoi-d1500-va-san-nan-200') {
-    viewerSrc = '/thap_d1500_viewer.html';
-  } else if (slug === 'cum-pheu-nap-va-mang-tron-u-doi') {
-    viewerSrc = '/mang_u_viewer.html';
-  } else if (slug === 'buong-tron-va-truc-canh-dao') {
-    viewerSrc = '/buong_tron_viewer.html';
-  } else if (slug === 'co-cau-2-truc-canh-dao-song-song') {
-    viewerSrc = '/2_truc_viewer.html';
-  } else if (slug === 'mang-thoat-lieu-day-vat') {
-    viewerSrc = '/mang_thoat_viewer.html';
-  } else if (slug === 'pheu-xa-chia-2-nga') {
-    viewerSrc = '/pheu_2_nga_viewer.html';
-  } else if (slug === 'mat-bich-truoc-va-sau-may-rang') {
-    viewerSrc = '/mat_bich_viewer.html';
-  } else if (slug === 'kich-thuoc-be-do-va-mat-bich-16li') {
-    viewerSrc = '/be_do_16li_viewer.html';
-  } else if (slug === 'tong-the-3-hinh-chieu-cum-may-rang') {
-    viewerSrc = '/may_rang_tong_the_viewer.html';
-  } else if (slug === 'thanh-cu-truot-cua-xa-mat-bich') {
-    viewerSrc = '/thanh_cu_viewer.html';
-  } else if (slug === 'hinh-chieu-canh-buong-rang') {
-    viewerSrc = '/buong_rang_canh_viewer.html';
-  } else if (slug === 'cum-truyen-dong-puly-dai-dinh') {
-    viewerSrc = '/puly_dinh_viewer.html';
-  } else if (slug === 'cum-pheu-nap-con-va-co-chuyen-vuong-tron') {
-    viewerSrc = '/pheu_chuyen_vuong_tron_viewer.html';
-  } else if (slug === 'chi-tiet-khai-trien-pheu-con-chuyen-tiep') {
-    viewerSrc = '/pheu_con_chuyen_tiep_viewer.html';
-  } else if (slug === 'khung-be-hop-3-khoang-va-mat-bich-360') {
-    viewerSrc = '/khung_be_3_khoang_viewer.html';
-  } else if (slug === 'cum-vit-tai-dung-nap-lieu-tu-dong-h2400') {
-    viewerSrc = '/vit_tai_dung_viewer.html';
-  } else if (slug === 'bon-chua-va-lam-nguoi-ca-phe-d900') {
-    viewerSrc = '/bon_chua_d900_viewer.html';
-  } else if (slug === 'can-gat-khoa-va-chot-keo-tay-cua-xa') {
-    viewerSrc = '/can_gat_khoa_viewer.html';
-  } else if (slug === 'chi-tiet-boc-tach-vit-tai-dung-va-mat-bich') {
-    viewerSrc = '/vit_tai_boc_tach_viewer.html';
-  } else if (slug === 'chi-tiet-mang-nap-day-va-khai-trien-phoi-ton') {
-    viewerSrc = '/mang_nap_day_viewer.html';
-  } else if (slug === 'cum-canh-dao-day-cong-va-nan-giang') {
-    viewerSrc = '/canh_dao_day_cong_viewer.html';
-  } else if (slug === 'xilon-loc-bui-d1000-va-thung-chua-bui') {
-    viewerSrc = '/xilon_loc_bui_d1000_viewer.html';
-  } else if (slug === 'to-hop-mat-bich-truoc-sau-va-nep-cong') {
-    viewerSrc = '/to_hop_mat_bich_viewer.html';
-  }
+  const [activeSlug, setActiveSlug] = useState<string>(initialSlug);
+  const [isDockOpen, setIsDockOpen] = useState<boolean>(true);
 
-  const title = drawing?.name || 'Bản Vẽ Kỹ Thuật CAD-HST';
+  useEffect(() => {
+    if (params?.slug) {
+      setActiveSlug(params.slug as string);
+    }
+  }, [params?.slug]);
+
+  const group = getMasterDrawingGroup(initialSlug);
+  const currentDrawing = DRAWING_REGISTRY[activeSlug] || DRAWING_REGISTRY[initialSlug];
+  const parentDrawing = group ? DRAWING_REGISTRY[group.parentSlug] : null;
+
+  const resolvedSlug = DRAWING_REGISTRY[activeSlug] ? activeSlug : initialSlug;
+  const viewerSrc = getDrawingViewerUrl(resolvedSlug, currentDrawing?.filename);
+  const isViewingParent = Boolean(group && activeSlug === group.parentSlug);
 
   return (
-    <div className="w-full h-full relative overflow-hidden bg-[#212830]">
-      <iframe
-        src={viewerSrc}
-        className="w-full h-full border-0 block"
-        title={title}
-      />
+    <div className="w-full h-full flex flex-col bg-[#0f172a] text-slate-100 overflow-hidden select-none">
+      <header className="h-14 px-4 bg-[#18202f] border-b border-slate-700/80 flex items-center justify-between flex-shrink-0 z-20 shadow-sm">
+        <div className="flex items-center space-x-3 overflow-hidden">
+          <Link
+            href="/drawings"
+            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-600 transition flex-shrink-0"
+            title="Quay lại danh mục bản vẽ"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Danh Mục</span>
+          </Link>
+
+          <div className="h-4 w-[1px] bg-slate-700 flex-shrink-0" />
+
+          <div className="flex items-center space-x-2.5 overflow-hidden">
+            {group && (
+              <span
+                className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase flex-shrink-0 ${
+                  isViewingParent
+                    ? 'bg-purple-900/60 text-purple-300 border-purple-500/50'
+                    : 'bg-indigo-900/60 text-indigo-300 border-indigo-500/50'
+                }`}
+              >
+                {isViewingParent ? 'Bản Vẽ Master' : 'Bản Vẽ Con Bóc Tách'}
+              </span>
+            )}
+            <h1 className="text-sm font-bold text-white truncate max-w-xl" title={currentDrawing?.name}>
+              {currentDrawing?.name || 'Bàn Soi Bản Vẽ Vector CAD-HST'}
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex items-center space-x-2 flex-shrink-0 text-xs">
+          {group && !isViewingParent && (
+            <button
+              onClick={() => setActiveSlug(group.parentSlug)}
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/40 font-semibold transition cursor-pointer"
+              title="Quay lại xem toàn cảnh Bản Vẽ Master lớn"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Xem Master Gốc</span>
+            </button>
+          )}
+
+          {currentDrawing?.dwgUrl && (
+            <a
+              href={currentDrawing.dwgUrl}
+              download
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-600 font-semibold transition"
+              title="Tải file AutoCAD .dwg"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Tải DWG</span>
+            </a>
+          )}
+
+          {group && (
+            <button
+              onClick={() => setIsDockOpen(!isDockOpen)}
+              className={`flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+                isDockOpen
+                  ? 'bg-indigo-600/20 text-indigo-300 border-indigo-500/50'
+                  : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
+              }`}
+              title={isDockOpen ? 'Thu gọn thanh bản vẽ con' : 'Mở rộng thanh bản vẽ con'}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {isDockOpen ? 'Ẩn Bản Vẽ Con' : `Hiện ${group.childSlugs.length} Bản Vẽ Con`}
+              </span>
+              {isDockOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+            </button>
+          )}
+        </div>
+      </header>
+
+      <main className="flex-1 w-full relative bg-[#1c222c] overflow-hidden">
+        <iframe
+          key={viewerSrc}
+          src={viewerSrc}
+          className="w-full h-full border-0 block"
+          title={currentDrawing?.name || 'CAD Viewer'}
+        />
+      </main>
+
+      {group && (
+        <SubDrawingsDock
+          group={group}
+          parentDrawing={parentDrawing}
+          activeSlug={activeSlug}
+          isViewingParent={isViewingParent}
+          isOpen={isDockOpen}
+          onToggle={setIsDockOpen}
+          onSelectSlug={setActiveSlug}
+        />
+      )}
     </div>
   );
 }

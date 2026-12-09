@@ -1,176 +1,121 @@
 'use client';
 
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import * as THREE from 'three';
+import { createPbrMaterial, useDisposableMaterials } from '@/lib/three/materials';
+import { attachCadEdges, useObjAssembly } from '@/lib/three/useObjAssembly';
 
 interface Model3DProps {
   params: Record<string, number>;
   isAnimating?: boolean;
 }
 
-export default function MayRangBanDienModel3D({ params, isAnimating = true }: Model3DProps) {
-  // Scaling constant: 1 unit ~ 1000mm (scale = 0.001)
-  const scale = 0.001;
+export default function MayRangBanDienModel3D({ isAnimating = true }: Model3DProps) {
+  const drumRotationRef = useRef<THREE.Group | null>(null);
 
-  const [machineModel, setMachineModel] = useState<THREE.Group | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  // Animated drum rotating ref inside the casing
-  const drumRotationRef = useRef<THREE.Group>(null);
-
-  // Realistic PBR materials following Section 1 & Section 2 of AGENTS.md
-  const steelPlateMat = new THREE.MeshStandardMaterial({
-    color: '#1e293b',
-    metalness: 0.7,
-    roughness: 0.35,
-  });
-
-  const inoxJacketMat = new THREE.MeshStandardMaterial({
-    color: '#e2e8f0',
-    metalness: 0.92,
-    roughness: 0.2,
-    transparent: true,
-    opacity: 0.88,
-    side: THREE.DoubleSide,
-  });
-
-  const innerDrumMat = new THREE.MeshStandardMaterial({
-    color: '#475569',
-    metalness: 0.85,
-    roughness: 0.25,
-    side: THREE.DoubleSide,
-  });
-
-  const shaftSteelMat = new THREE.MeshStandardMaterial({
-    color: '#cbd5e1',
-    metalness: 0.96,
-    roughness: 0.12,
-  });
-
-  const brassTrimMat = new THREE.MeshStandardMaterial({
-    color: '#eab308',
-    metalness: 0.85,
-    roughness: 0.25,
-  });
-
-  useEffect(() => {
-    const loader = new OBJLoader();
-    let isMounted = true;
-
-    const edgeMaterial = new THREE.LineBasicMaterial({
-      color: 0x0f172a,
-      linewidth: 1,
+  const mats = useDisposableMaterials(() => ({
+    rubyRedPaint: createPbrMaterial({ color: '#991b1b', metalness: 0.65, roughness: 0.28 }),
+    chassisSteel: createPbrMaterial({ color: '#1e293b', metalness: 0.6, roughness: 0.45 }),
+    inoxMirror: createPbrMaterial({ color: '#f8fafc', metalness: 0.96, roughness: 0.14, side: THREE.DoubleSide }),
+    brassGold: createPbrMaterial({ color: '#f59e0b', metalness: 0.92, roughness: 0.18 }),
+    bearingGreen: createPbrMaterial({ color: '#15803d', metalness: 0.7, roughness: 0.35 }),
+    zincBolt: createPbrMaterial({ color: '#94a3b8', metalness: 0.88, roughness: 0.22 }),
+    outerJacket: createPbrMaterial({
+      color: '#cbd5e1',
+      metalness: 0.88,
+      roughness: 0.2,
       transparent: true,
-      opacity: 0.4,
-    });
+      opacity: 0.68,
+      side: THREE.DoubleSide,
+    }),
+    innerDrum: createPbrMaterial({ color: '#475569', metalness: 0.85, roughness: 0.28, side: THREE.DoubleSide }),
+    blades: createPbrMaterial({ color: '#64748b', metalness: 0.88, roughness: 0.22, side: THREE.DoubleSide }),
+    shaftSteel: createPbrMaterial({ color: '#f1f5f9', metalness: 0.96, roughness: 0.1 }),
+    ribGold: createPbrMaterial({ color: '#d97706', metalness: 0.9, roughness: 0.2 }),
+    quartzGlass: new THREE.MeshPhysicalMaterial({
+      color: '#7dd3fc',
+      transparent: true,
+      opacity: 0.45,
+      roughness: 0.05,
+      transmission: 0.85,
+      thickness: 0.5,
+    }),
+  }));
 
-    loader.load(
-      '/machines/may-rang-ban-dien/models/May_Rang_Ban_Dien.obj',
-      (obj) => {
-        if (!isMounted) return;
+  const { model: machineModel, loading } = useObjAssembly({
+    url: '/machines/may-rang-ban-dien/models/May_Rang_Ban_Dien.obj',
+    scale: 0.001,
+    edgeColor: 0x475569,
+    edgeOpacity: 0.35,
+    logTag: 'MayRangBanDien',
+    onConfigure: (obj, edgeMaterial) => {
+      const rotatingDrumGroup = new THREE.Group();
+      drumRotationRef.current = rotatingDrumGroup;
+      obj.add(rotatingDrumGroup);
 
-        obj.traverse((child) => {
-          if (child instanceof THREE.Mesh) {
-            // Assign material based on object name heuristics
-            const name = child.name.toLowerCase();
-            if (name.includes('ao') || name.includes('inox') || name.includes('hop')) {
-              child.material = inoxJacketMat;
-            } else if (name.includes('lap') || name.includes('truc')) {
-              child.material = shaftSteelMat;
-            } else if (name.includes('dong') || name.includes('kieng')) {
-              child.material = brassTrimMat;
-            } else if (name.includes('trong')) {
-              child.material = innerDrumMat;
-            } else {
-              child.material = steelPlateMat;
-            }
+      const drumMeshes: THREE.Mesh[] = [];
 
-            child.castShadow = true;
-            child.receiveShadow = true;
+      obj.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        const name = child.name.toLowerCase();
 
-            // CAD Edge outlines
-            if (child.geometry) {
-              const edgesGeom = new THREE.EdgesGeometry(child.geometry, 28);
-              const line = new THREE.LineSegments(edgesGeom, edgeMaterial);
-              child.add(line);
-            }
-          }
-        });
+        if (name.includes('mat_may') || name.includes('cua_xa_hat')) {
+          child.material = mats.rubyRedPaint;
+        } else if (name.includes('chan_de') || name.includes('be_vuong_goc') || name.includes('thanh_la')) {
+          child.material = mats.chassisSteel;
+        } else if (name.includes('hop_') || name.includes('mieng_ra_hang') || name.includes('vanh_inox')) {
+          child.material = mats.inoxMirror;
+        } else if (name.includes('vien_dong') || name.includes('vangat') || name.includes('truc_lap_cua_xa')) {
+          child.material = mats.brassGold;
+        } else if (name.includes('goi_bac_dan') || name.includes('ucp')) {
+          child.material = mats.bearingGreen;
+        } else if (name.includes('bulong') || name.includes('m14')) {
+          child.material = mats.zincBolt;
+        } else if (name.includes('lop_ao')) {
+          child.material = mats.outerJacket;
+        } else if (name.includes('trong_hinh_tru') || name.includes('day_trong')) {
+          child.material = mats.innerDrum;
+        } else if (name.includes('canh_dao')) {
+          child.material = mats.blades;
+        } else if (name.includes('cay_lap')) {
+          child.material = mats.shaftSteel;
+        } else if (name.includes('cay_chong') || name.includes('he_thong_10')) {
+          child.material = mats.ribGold;
+        } else if (name.includes('kieng')) {
+          child.material = mats.quartzGlass;
+        } else {
+          child.material = mats.inoxMirror;
+        }
 
-        obj.scale.set(scale, scale, scale);
-        setMachineModel(obj);
-        setLoading(false);
-      },
-      undefined,
-      (err) => {
-        console.warn('[MayRangBanDien] Lỗi nạp OBJ:', err);
-        if (isMounted) setLoading(false);
-      }
-    );
+        child.castShadow = true;
+        child.receiveShadow = true;
+        attachCadEdges(child, edgeMaterial, 28, 3000);
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+        if (child.name.startsWith('Trong_')) {
+          drumMeshes.push(child);
+        }
+      });
 
-  // Animation: Rotate roasting drum around central X axis
+      drumMeshes.forEach((mesh) => rotatingDrumGroup.add(mesh));
+    },
+  });
+
   useFrame((_, delta) => {
     if (isAnimating && drumRotationRef.current) {
-      drumRotationRef.current.rotation.x += delta * 1.5;
+      drumRotationRef.current.rotation.y += delta * 1.5;
     }
   });
 
-  const R = (params.drumRadius || 450) * scale;
-  const L = (params.drumLength || 1172) * scale;
-
   return (
-    <group position={[0, -0.3, 0]}>
-      {/* 3D Master Assembly loaded from FreeCAD */}
+    <group position={[0, 0, 0]}>
       {machineModel && <primitive object={machineModel} />}
-
-      {/* Internal Rotating Drum Shaft and Ribs Simulation (when animating) */}
-      <group ref={drumRotationRef} position={[0, R * 0.9, 0]}>
-        {/* Central Heavy Shaft */}
-        <mesh rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.03, 0.03, L * 1.25, 24]} />
-          <primitive object={shaftSteelMat} />
-        </mesh>
-
-        {/* 10 Reinforcing Ribs (Spiders) radiating out */}
-        {[0, 36, 72, 108, 144, 180, 216, 252, 288, 324].map((deg, i) => {
-          const rad = (deg * Math.PI) / 180;
-          return (
-            <mesh
-              key={i}
-              position={[
-                (i % 2 === 0 ? 0.2 : -0.2) * L,
-                Math.sin(rad) * (R * 0.45),
-                Math.cos(rad) * (R * 0.45),
-              ]}
-              rotation={[rad, 0, 0]}
-            >
-              <cylinderGeometry args={[0.01, 0.01, R * 0.9, 12]} />
-              <primitive object={innerDrumMat} />
-            </mesh>
-          );
-        })}
-      </group>
-
-      {/* Loading Indicator */}
       {loading && (
         <mesh position={[0, 0.6, 0]}>
           <cylinderGeometry args={[0.12, 0.12, 0.04, 24]} />
           <meshStandardMaterial color="#f59e0b" wireframe />
         </mesh>
       )}
-
-      {/* Factory Workshop Floor Grid */}
-      <gridHelper
-        args={[8, 16, '#f59e0b', '#334155']}
-        position={[0, -0.65, 0]}
-      />
     </group>
   );
 }
